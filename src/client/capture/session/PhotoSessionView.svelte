@@ -4,6 +4,7 @@
   export interface PhotoThumbnail { poseIndex: number; url: string }
 </script>
 <script lang="ts">
+  import Wordmark from '../../brand/Wordmark.svelte';
   /** Module contract: render the approved photo-session surface from controller state.
    * Dialogs pause local sequencing before opening. Only explicit confirmation may
    * restart or leave; camera/transfer locks are never bypassed. No camera, API writes,
@@ -17,7 +18,6 @@
   import ProtectedMedia from '../ProtectedMedia.svelte';
   import { ribbonLight } from '../story/motion';
   import { rimWave } from '../../cloud/results/motion';
-  import brand from '../story/assets/reelme-mark.webp';
   import '../story/assets/fonts.css';
   import './session.css';
   let { receipt, installationKey, position, phase, countdown, preview, previewEnabled, previewRetrying, confirmed, confirming, thumbnails,
@@ -99,7 +99,7 @@
     <filter id="session-bloom" x="-30%" y="-150%" width="160%" height="400%"><feGaussianBlur stdDeviation="12"/></filter>
   </defs>{#each paths as path}<g fill="none" stroke="url(#session-line)"><path class="glow" d={path}/><path class="ribbon" d={path}/></g><g use:ribbonLight={{path,from:5,to:95}}><ellipse rx="120" ry="36" fill="url(#session-halo)"/><ellipse rx="62" ry="6" fill="url(#session-halo)"/><ellipse rx="40" ry="2.5" fill="url(#session-core)"/></g>{/each}</svg>
   <header class:usb-header={webUsb}>
-    <div class="brand"><img src={brand} alt=""/><span>REELME</span></div>
+    <div class="brand"><Wordmark /></div>
     {#if webUsb}<div class="camera-tools"><CameraPanel showBattery onopen={onpause}/></div>{/if}
     <div class="event">{@render icon('people')}<span>Фотосессия · {date}</span></div>
   </header>

@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="20 68 576 126">
+  <defs>
+    <linearGradient id="gold" gradientUnits="userSpaceOnUse" x1="0" y1="89" x2="0" y2="178">
+      <stop stop-color="#fffaf4"/><stop offset=".37" stop-color="#ffe8bf"/><stop offset=".82" stop-color="#e8ab55"/><stop offset="1" stop-color="#ffcc7c"/>
+    </linearGradient>
+    <filter id="glow" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="6"/>
+    </filter>
+    <path id="spark" d="M80 76C79 114 65 130 26 131C65 132 79 145 80 185C81 145 94 132 134 131C94 130 81 115 80 76Z"/>
+    <path id="e" fill-rule="evenodd" d="M291 148H242C244 165 263 168 277 156L290 162C283 176 269 179 256 177C235 176 223 161 223 143C223 122 238 109 257 109C278 109 293 124 291 148ZM242 136H274C272 119 246 118 242 136Z"/>
+  </defs>
+  <use xlink:href="#spark" fill="#ff58b8" filter="url(#glow)"/>
+  <use xlink:href="#spark" fill="#fff8ea"/>
+  <g fill="url(#gold)" stroke="#ffe4cb" stroke-width=".65">
+    <path fill-rule="evenodd" d="M147 90H187C207 90 220 101 220 118C220 131 214 140 201 145L222 176H201L181 147H164V176H147ZM164 105V132H185C196 132 202 127 202 118C202 109 196 105 185 105Z"/>
+    <use xlink:href="#e"/><use xlink:href="#e" x="74"/>
+    <path d="M375 90H392V176H375ZM405 90H423L455 139L487 90H505V176H488V120L459 162H451L422 120V176H405Z"/>
+    <use xlink:href="#e" x="295"/>
+  </g>
+</svg>

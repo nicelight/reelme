@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Wordmark from '../../brand/Wordmark.svelte';
   /** Renders fixed page snapshots and eight status slots. Actions belong to the
    * selected history. The QR holds its decoded image through page changes. */
   import { tick, untrack } from 'svelte';
@@ -143,7 +144,7 @@
       {/each}
     </svg>
     <header>
-      <div class="brand"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M24 2C22 18 18 22 2 24c16 2 20 6 22 22 2-16 6-20 22-22C30 22 26 18 24 2Z"/></svg><button type="button" aria-label="Следующая страница результатов" title="Следующая страница результатов" disabled={!canAdvance || !!selected?.qr} onclick={onnextpage}>REELME</button></div>
+      <div class="brand"><button type="button" aria-label="Следующая страница результатов" title="Следующая страница результатов" disabled={!canAdvance || !!selected?.qr} onclick={onnextpage}><Wordmark /></button></div>
       {#if showProgress}
         <div class="progress-panel" aria-label="Готовящиеся видео">
           {#each Array.from({ length: 8 }) as _, index}
@@ -235,7 +236,6 @@
   .light-lines { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; z-index:-1; }
   header { position:absolute; top:2.5cqw; left:3.5cqw; right:3.5cqw; display:flex; align-items:flex-start; justify-content:space-between; }
   .brand { display:flex; align-items:center; gap:1cqw; font-size:1.8cqw; letter-spacing:.3cqw; font-weight:800; padding-top:.1cqw; }
-  .brand svg { width:2.65cqw; height:2.65cqw; fill:#fff6ff; filter:drop-shadow(0 0 7px #ff90d4); }
   .grid { position:absolute; inset:9cqw 3.5cqw 5.5cqw; display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); grid-template-rows:repeat(3,minmax(0,1fr)); gap:1.4cqw 2.3cqw; opacity:1; transition:opacity 280ms ease,transform 280ms cubic-bezier(.23,1,.32,1); }
   .grid.leaving { opacity:0; transform:translateY(-.5cqw); }
   .grid.entering { animation:page-arrival 700ms cubic-bezier(.23,1,.32,1) both; }

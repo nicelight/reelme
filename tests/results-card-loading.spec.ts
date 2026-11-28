@@ -40,7 +40,7 @@ test('REELME advances the results before their timer by click or keyboard', asyn
   await page.route('**/card/**', fulfilImage);
   await page.goto(origin + '/results');
   const next = page.getByRole('button', { name: 'Следующая страница результатов' });
-  await expect(next).toHaveText('REELME');
+  await expect(next.getByAltText('ReelMe')).toBeVisible();
   const firstSlot = page.locator('.card[data-position="0"]');
   await expect(firstSlot).toHaveAttribute('data-session', '1');
   await next.click();

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Wordmark from '../brand/Wordmark.svelte';
   import { boothCamera } from './camera-context';
   import { onMount } from 'svelte';
   import type { CatalogItem, CatalogPage, StartReceipt } from '../../shared/capture';
@@ -9,7 +10,6 @@
   import PhotoSession from './PhotoSession.svelte';
   import EventSetup from './EventSetup.svelte';
   import './story/assets/fonts.css';
-  import mark from './story/assets/reelme-mark.webp';
   import './style.css';
   /** Module contract: visitor catalog → durable start → PhotoSession owns capture
    * and transfer. sessionStorage recovers the server receipt; only confirmed
@@ -194,7 +194,7 @@
 {:else}
 <div class="installation-page">
 <main class="installation-content">
-  <header class="installation-brand"><img src={mark} alt="" /><span>ReelMe</span></header>
+  <header class="installation-brand"><Wordmark /></header>
   {#if setup}
     <section class="narrow"><h1>Подключение установки</h1><p class="intro">Ключ сохраняется в этом профиле браузера. Посетителям вводить его не нужно.</p>
       <form onsubmit={saveKey}><label for="installation-key">{key ? 'Новый ключ установки' : 'Ключ установки'}</label><input id="installation-key" type="password" bind:value={enteredKey} autocomplete="off" required disabled={busy} /><button class="primary" disabled={busy || !enteredKey.trim()}>{busy ? 'Проверяем…' : 'Проверить и сохранить'}</button></form>
@@ -215,7 +215,6 @@
   .installation-page { --paper:#0d0a13; --surface:#1d1423; --ink:#fff4fb; --muted:#d2bdd0; --line:#75566f; --accent:#f5a4df; --accent-ink:#261121; --error:#ffc1ca; color-scheme:dark; min-height:100svh; display:grid; place-items:center; padding:40px 24px; font-family:Manrope,sans-serif; color:var(--ink); background:radial-gradient(ellipse at 6% 0%,#3d1b39 0%,transparent 40%),radial-gradient(ellipse at 97% 100%,#27112f 0%,transparent 43%),var(--paper); }
   .installation-content { width:min(100%,560px); max-width:none; margin:0; padding:0; }
   .installation-brand { display:flex; align-items:center; justify-content:flex-start; gap:12px; margin:0 0 40px; padding:0; border:0; font-size:24px; font-weight:800; letter-spacing:-.025em; }
-  .installation-brand img { width:40px; height:40px; object-fit:contain; }
   .narrow { max-width:none; margin:0; }
   h1 { font-size:clamp(30px,5vw,40px); font-weight:700; line-height:1.15; letter-spacing:-.035em; text-wrap:balance; }
   .intro { margin-top:16px; color:#ede0ec; font-size:18px; line-height:1.6; max-width:46ch; }

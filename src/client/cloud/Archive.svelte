@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Wordmark from '../brand/Wordmark.svelte';
   /** Account archive browsing displays saved event names alongside server dates;
    * ready videos open the shared staff player in a separate tab.
    * Only admins see deletion, with explicit confirmation.
@@ -47,7 +48,7 @@
 
 <main class="archive">
   <div class="archive-heading">
-    <div><p class="eyebrow">REELME / МЕРОПРИЯТИЯ</p><h1>{gallery ? gallery.name : 'Архив мероприятий'}</h1>{#if gallery}<p class="hint">{[dateLabel(gallery.date), gallery.location, gallery.participantRange ? `${gallery.participantRange} участников` : null].filter(Boolean).join(' · ')}</p>{/if}</div>
+    <div><p class="eyebrow"><Wordmark /> / МЕРОПРИЯТИЯ</p><h1>{gallery ? gallery.name : 'Архив мероприятий'}</h1>{#if gallery}<p class="hint">{[dateLabel(gallery.date), gallery.location, gallery.participantRange ? `${gallery.participantRange} участников` : null].filter(Boolean).join(' · ')}</p>{/if}</div>
     {#if gallery}<button class="quiet" onclick={load} disabled={busy}>← Все мероприятия</button>{/if}
   </div>
   <p class="hint">{gallery ? 'Выберите историю, чтобы посмотреть её видео.' : 'Завершённые мероприятия и съёмки за прошлые дни.'}</p>

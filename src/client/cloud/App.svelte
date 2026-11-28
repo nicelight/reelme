@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Wordmark from '../brand/Wordmark.svelte';
   /** Module contract: account entry at /admin, /operator and /results.
    * Both accounts use the operator workspace and fullscreen results;
    * only admin at /admin loads the scenario editor. Model
@@ -27,7 +28,6 @@
   import DisplaySettings from './DisplaySettings.svelte';
   import Photobooth from './Photobooth.svelte';
   import Login from './Login.svelte';
-  import brandMark from '../capture/story/assets/reelme-mark.webp';
   import './admin.css';
 
   const query = new URLSearchParams(location.search);
@@ -185,7 +185,7 @@
 {#if adminWorkspace}<TemplateUploadDialog {saving} onunauthorized={() => role = null} />{/if}
 {#if role && !publicScreen}
 <header class="app-header">
-  <a class="brand" href="/" aria-label="ReelMe — главная">{#if adminWorkspace}<img src={brandMark} alt="" /><span class="admin-wordmark">REELME</span>{:else}Reel<span>Me</span><span class="brand-caption">STUDIO</span>{/if}</a>
+  <a class="brand" href="/" aria-label="ReelMe — главная"><Wordmark />{#if !adminWorkspace}<span class="brand-caption">STUDIO</span>{/if}</a>
   <div class="header-actions">
     <button class="quiet theme-toggle" onclick={() => theme = theme === 'light' ? 'dark' : 'light'} aria-label={theme === 'light' ? 'Тёмная тема' : 'Светлая тема'}><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg></button>
     {#if role}<span class="role-label">{role === 'admin' ? 'Администратор' : 'Оператор'}</span><button class="quiet" onclick={logout} disabled={formDisabled}>Выйти</button>{/if}

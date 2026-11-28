@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Wordmark from '../brand/Wordmark.svelte';
   import './results-prototype/assets/fonts.css';
   let { username = $bindable(''), password = $bindable(''), busy, error, onsubmit }: {
     username: string; password: string; busy: boolean; error: string; onsubmit: (event: SubmitEvent) => void;
@@ -7,7 +8,7 @@
 
 <main class="login-page">
   <div class="login-content">
-    <h1>Reel<span>Me</span></h1>
+    <h1><Wordmark /></h1>
     <form class="login-card" aria-label="Войти в аккаунт" {onsubmit}>
       <div class="login-light" aria-hidden="true"><i class="login-halo"></i><i class="login-hotspot"></i></div>
       <label for="username">Логин</label>
@@ -24,7 +25,6 @@
   .login-page { color-scheme:dark; min-height:100svh; display:grid; place-items:center; padding:40px 24px; font-family:Manrope,sans-serif; color:#fff4fb; background:radial-gradient(ellipse at 6% 0%,#3d1b39 0%,transparent 40%),radial-gradient(ellipse at 97% 100%,#27112f 0%,transparent 43%),#0d0a13; }
   .login-content { width:min(100%,420px); }
   h1 { margin:0 0 32px; text-align:center; color:#fff4fb; font-size:48px; font-weight:800; line-height:1.1; letter-spacing:-.035em; }
-  h1 span { color:#f5a4df; }
   .login-card { position:relative; isolation:isolate; padding:36px; border:1px solid transparent; border-radius:26px; background:linear-gradient(125deg,rgba(46,23,48,.8),#130e1bea 68%) padding-box,linear-gradient(145deg,#ac59967d,#7b406b70) border-box; box-shadow:0 10px 36px #0005,0 0 12px #f573c014,inset 0 6px 24px #ed65be16; }
   .login-light { --corner-light:radial-gradient(ellipse 38% 85% at 8% 0%,#ffbbe0 0%,#fb7dbf 24%,#e969bda8 43%,transparent 78%),radial-gradient(ellipse 22% 58% at 100% 100%,#ffe5ef 0%,#ff9cd0 20%,#ed71bfab 45%,transparent 88%); position:absolute; inset:-1px; border-radius:inherit; pointer-events:none; }
   .login-light::before,.login-halo::before { content:''; position:absolute; inset:0; border-radius:inherit; background:var(--corner-light); padding:1.15px; mask:linear-gradient(#fff 0 0) content-box,linear-gradient(#fff 0 0); mask-composite:exclude; }

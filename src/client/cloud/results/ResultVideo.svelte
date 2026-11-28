@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Wordmark from '../../brand/Wordmark.svelte';
   /** Staff playback uses the selected display or archive video. Billing can arrive while it is playing. */
   import { onMount } from 'svelte';
   import { api, ApiError } from '../api';
@@ -41,7 +42,7 @@
 <main class="cinema">
   <div class="wrap">
     <div class="masthead">
-      <span class="wordmark"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M24 2C22 18 18 22 2 24c16 2 20 6 22 22 2-16 6-20 22-22C30 22 26 18 24 2Z"/></svg>REELME</span>
+      <span class="wordmark"><Wordmark /></span>
       <a href={archiveEvent === null ? '/results' : '/operator?archive=' + encodeURIComponent(archiveEvent)}>{archiveEvent === null ? 'К результатам' : 'К мероприятию'} <span aria-hidden="true">↗</span></a>
     </div>
     {#if details}
@@ -93,7 +94,6 @@
   .wrap { width:min(100%,1080px); min-width:0; margin-inline:auto }
   .masthead { display:flex; align-items:center; justify-content:space-between; gap:20px; margin-bottom:clamp(18px,3vh,32px) }
   .wordmark { display:inline-flex; align-items:center; gap:12px; font-size:18px; font-weight:800; letter-spacing:.23em }
-  .wordmark svg { width:28px; fill:#fff6ff; filter:drop-shadow(0 0 7px #e58dc6) }
   a { color:#ead6e6; text-underline-offset:.25em }
   .masthead a { text-decoration:none; font-size:14px; padding:8px 0 }
   .masthead a:hover { color:#fff; text-decoration:underline }

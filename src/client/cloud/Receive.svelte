@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Wordmark from '../brand/Wordmark.svelte';
   /** Receive keeps email acceptance separate from delivery; network uncertainty
    * never triggers another POST or invents a sent/failed server state.
    * Web Share receives the complete MP4 directly from the visitor's click. */
@@ -186,7 +187,7 @@
 <svelte:head><title>ReelMe — получить видео</title></svelte:head>
 <main class="receive-page">
   <div class="receive-shell">
-    <div class="receive-brand" aria-label="ReelMe">Reel<span>Me</span></div>
+    <div class="receive-brand" aria-label="ReelMe"><Wordmark /></div>
     <section class="receive-card" class:has-photo={!!view} aria-labelledby="receive-title">
       <div class="receive-light" aria-hidden="true"><i class="receive-halo"></i><i class="receive-hotspot"></i></div>
       {#if view}
@@ -239,7 +240,6 @@
   .receive-page { color-scheme:dark; min-height:100svh; display:grid; place-items:center; padding:max(40px,env(safe-area-inset-top)) max(24px,env(safe-area-inset-right)) max(40px,env(safe-area-inset-bottom)) max(24px,env(safe-area-inset-left)); --ease-out:cubic-bezier(0.23,1,0.32,1); font:400 16px/1.55 Manrope,sans-serif; color:#fff4fb; background:radial-gradient(ellipse at 6% 0%,#3d1b39 0%,transparent 40%),radial-gradient(ellipse at 97% 100%,#27112f 0%,transparent 43%),#0d0a13; }
   .receive-shell { width:min(100%,840px); }
   .receive-brand { margin:0 0 32px; text-align:center; color:#fff4fb; font-size:44px; font-weight:800; line-height:1.1; letter-spacing:-.035em; }
-  .receive-brand span { color:#f5a4df; }
   .receive-card { animation:receive-enter 250ms var(--ease-out) both; position:relative; isolation:isolate; display:grid; width:min(100%,440px); margin:auto; padding:32px; border:1px solid transparent; border-radius:26px; background:linear-gradient(125deg,rgba(46,23,48,.8),#130e1bea 68%) padding-box,linear-gradient(145deg,#ac59967d,#7b406b70) border-box; box-shadow:0 10px 36px #0005,0 0 12px #f573c014,inset 0 6px 24px #ed65be16; }
   .receive-card.has-photo { width:100%; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:32px; padding:20px; }
   .receive-light { --corner-light:radial-gradient(ellipse 38% 85% at 8% 0%,#ffbbe0 0%,#fb7dbf 24%,#e969bda8 43%,transparent 78%),radial-gradient(ellipse 22% 58% at 100% 100%,#ffe5ef 0%,#ff9cd0 20%,#ed71bfab 45%,transparent 88%); position:absolute; inset:-1px; border-radius:inherit; pointer-events:none; }

@@ -1,10 +1,10 @@
 <script lang="ts">
+  import Wordmark from '../brand/Wordmark.svelte';
   /** First-visitor event form. The parent persists the chosen action with the
    * start request; the server owns the date, automatic name and one-time setup. */
   import { participantRanges, type EventSetup, type ParticipantRange } from '../../shared/events';
   import { untrack } from 'svelte';
   import './story/assets/fonts.css';
-  import mark from './story/assets/reelme-mark.webp';
   let { busy, error, initial, onsave, onskip }: {
     busy: boolean; error: string;
     initial?: Extract<EventSetup, { action: 'save' }>;
@@ -29,7 +29,7 @@
 
 <main class="event-page">
   <div class="event-content">
-    <div class="event-brand"><img src={mark} alt="" />ReelMe</div>
+    <div class="event-brand"><Wordmark /></div>
     <h1>Новое мероприятие</h1>
     <p class="event-intro">Заполните один раз перед первой съёмкой. Название поможет найти фотографии и видео в архиве.</p>
     <form onsubmit={submit} aria-label="Создание мероприятия">
@@ -56,7 +56,6 @@
   .event-page { --accent:#f5a4df; color-scheme:dark; min-height:100svh; max-width:none; display:grid; place-items:center; padding:40px 24px; font-family:Manrope,sans-serif; color:#fff4fb; background:radial-gradient(ellipse at 6% 0%,#3d1b39 0%,transparent 40%),radial-gradient(ellipse at 97% 100%,#27112f 0%,transparent 43%),#0d0a13; }
   .event-content { width:min(100%,560px); }
   .event-brand { display:flex; align-items:center; gap:12px; margin-bottom:40px; font-size:24px; font-weight:800; letter-spacing:-.025em; }
-  .event-brand img { width:40px; height:40px; object-fit:contain; }
   h1 { font-size:clamp(30px,5vw,40px); font-weight:700; line-height:1.15; letter-spacing:-.035em; }
   .event-intro { margin:16px 0 32px; color:#ede0ec; line-height:1.6; max-width:46ch; }
   label { margin:0 0 8px; font-size:15px; font-weight:600; }

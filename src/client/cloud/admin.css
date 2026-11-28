@@ -21,8 +21,6 @@
 .admin-shell button:disabled { cursor:not-allowed; }
 .admin-shell .app-header { max-width:1600px; margin:auto; background:transparent; border:0; padding:28px 40px 20px; }
 .admin-shell .brand { align-items:center; gap:14px; }
-.admin-shell .brand img { width:38px; height:44px; object-fit:contain; }
-.admin-shell .brand .admin-wordmark { color:var(--text); font-size:25px; font-weight:800; letter-spacing:.16em; }
 .admin-shell .header-actions { gap:12px; }
 .admin-shell .theme-toggle { display:grid; place-items:center; border:1px solid var(--line); border-radius:50%; }
 .admin-shell .surface-nav { max-width:1520px; margin:0 auto; padding:0 0 18px; background:transparent; gap:8px; overflow-x:auto; }
@@ -90,9 +88,7 @@
 }
 @media(max-width:639px) {
   .admin-shell .app-header { padding:20px 16px; gap:8px; }
-  .admin-shell .brand { gap:8px; }
-  .admin-shell .brand img { width:28px; height:34px; }
-  .admin-shell .brand .admin-wordmark { font-size:18px; letter-spacing:.12em; }
+  .admin-shell .brand { font-size:18px; gap:8px; }
   .admin-shell .header-actions { gap:4px; }
   .admin-shell .header-actions .quiet { padding:8px; font-size:13px; }
   .admin-shell :is(.workspace,.surface-nav) { margin-left:16px; margin-right:16px; }
