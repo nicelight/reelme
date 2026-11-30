@@ -36,3 +36,5 @@ AI-фотобудка для корпоративов, вечеринок и д�
 **Svelte · TypeScript · Fastify · SQLite · fal · digiCamControl**
 
 [Установка и работа с проектом](docs/MANUAL.md) · [Настройка сюжетов](docs/slot-setup/matrix.md) · [Деплой на nskserver одной командой](deploy_to_nskserver.md#обновление-одной-командой)
+
+Рабочая копия команды находится на `igorprod` в `/srv/projects/reelme`; production развёрнут на `nskserver`.
