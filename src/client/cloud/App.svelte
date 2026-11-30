@@ -28,6 +28,7 @@
   import Photobooth from './Photobooth.svelte';
   import Login from './Login.svelte';
   import './admin.css';
+  import MainPages from './MainPages.svelte';
 
   const query = new URLSearchParams(location.search);
   let archive = $state(location.pathname === '/operator' && (query.has('archive') || !!history.state?.archive));
@@ -39,8 +40,10 @@
     history.replaceState({ ...history.state, archive: null }, '', url);
   }
   let archiveVersion = $state(0);
-  let parameters = $state(false);
-  let photobooth = $state(false);
+  let section = $state<'parameters' | 'photobooth' | 'mainPages' | null>(null);
+  const parameters = $derived(section === 'parameters');
+  const photobooth = $derived(section === 'photobooth');
+  const mainPages = $derived(section === 'mainPages');
   const requestsRoute = location.pathname === '/requests';
   const statusRoute = location.pathname === '/statuses';
   const dedicatedScreen = location.pathname === '/results';
@@ -109,12 +112,17 @@
     finally { busy = false; }
   }
   function canLeave() { return !dirty || confirm('Есть несохранённые изменения. Продолжить без сохранения?'); }
+  function openSection(next: typeof section) {
+    if (adminWorkspace && !canLeave()) return;
+    if (archive) setArchive(false);
+    section = next;
+  }
   async function logout() {
     if (adminWorkspace && !canLeave()) return;
     busy = true;
     try {
       await api('/auth/logout', { method: 'POST' });
-      role = null; setArchive(false); parameters = false; photobooth = false; slots = []; selectedId = null; draftId = crypto.randomUUID(); slotSelection++; saveAttempted = false; photoCaches.clear(); draft = blankSlot(); baseline = JSON.stringify(draft); notice = ''; error = ''; videoMedia = undefined;
+      role = null; setArchive(false); section = null; slots = []; selectedId = null; draftId = crypto.randomUUID(); slotSelection++; saveAttempted = false; photoCaches.clear(); draft = blankSlot(); baseline = JSON.stringify(draft); notice = ''; error = ''; videoMedia = undefined;
     } catch (value) { fail(value); }
     finally { busy = false; }
   }
@@ -178,7 +186,7 @@
 </script>
 
 <svelte:window onbeforeunload={beforeUnload} />
-<svelte:head><title>ReelMe — {requestsRoute ? 'Запросы к fal' : statusRoute ? 'Статусы видео' : photobooth ? 'Фотобудка' : videoId ? 'Просмотр генерации' : dedicatedScreen ? 'Экран результатов' : parameters ? 'Параметры' : archive ? 'Архив' : adminWorkspace ? 'Сюжеты' : role ? 'Ваши видео' : 'Вход'}</title></svelte:head>
+<svelte:head><title>ReelMe — {requestsRoute ? 'Запросы к fal' : statusRoute ? 'Статусы видео' : photobooth ? 'Фотобудка' : videoId ? 'Просмотр генерации' : dedicatedScreen ? 'Экран результатов' : mainPages ? 'Основные страницы' : parameters ? 'Параметры' : archive ? 'Архив' : adminWorkspace ? 'Сюжеты' : role ? 'Ваши видео' : 'Вход'}</title></svelte:head>
 
 <div class:admin-shell={adminWorkspace} data-admin-theme={theme}>
 {#if adminWorkspace}<TemplateUploadDialog {saving} onunauthorized={() => role = null} />{/if}
@@ -193,14 +201,15 @@
 
 {#if ready && role && !adminDenied && !statusRoute && !requestsRoute}
   <nav style="flex-wrap:wrap" class="surface-nav" aria-label="Разделы">
-    <button class="quiet" aria-current={!archive && !parameters && !photobooth ? 'page' : undefined} disabled={formDisabled} onclick={() => { setArchive(false); parameters = false; photobooth = false; }}>{adminWorkspace ? 'Сюжеты' : 'Сегодня'}</button>
-    {#if adminWorkspace}<button class="quiet" aria-current={parameters ? 'page' : undefined} disabled={formDisabled} onclick={() => { if (canLeave()) { parameters = true; photobooth = false; archive = false; } }}>Параметры</button>{/if}
-    {#if adminWorkspace}<button class="quiet" aria-current={photobooth ? 'page' : undefined} disabled={formDisabled} onclick={() => { if (canLeave()) { photobooth = true; archive = false; parameters = false; } }}>Фотобудка</button>{/if}
-    {#if adminWorkspace}<a class="button" href="/operator">Сегодня / Архив</a>{:else}<button class="quiet" aria-current={archive ? 'page' : undefined} disabled={formDisabled} onclick={() => { if (!archive) setArchive(true); parameters = false; photobooth = false; }}>Архив</button>{/if}
+    <button class="quiet" aria-current={!archive && !section ? 'page' : undefined} disabled={formDisabled} onclick={() => { setArchive(false); section = null; }}>{adminWorkspace ? 'Сюжеты' : 'Сегодня'}</button>
+    {#if adminWorkspace}<button class="quiet" aria-current={parameters ? 'page' : undefined} disabled={formDisabled} onclick={() => openSection('parameters')}>Параметры</button>{/if}
+    {#if adminWorkspace}<button class="quiet" aria-current={photobooth ? 'page' : undefined} disabled={formDisabled} onclick={() => openSection('photobooth')}>Фотобудка</button>{/if}
+    {#if adminWorkspace}<a class="button" href="/operator">Сегодня / Архив</a>{:else}<button class="quiet" aria-current={archive ? 'page' : undefined} disabled={formDisabled} onclick={() => { if (!archive) setArchive(true); section = null; }}>Архив</button>{/if}
     <a class="button" href="/statuses" target="_blank" rel="noopener">Статусы видео</a>
     <a class="button" href="/requests" target="_blank" rel="noopener">Запросы к fal</a>
     <a class="button" href="/results" target="_blank" rel="noopener">Открыть экран</a>
-    {#if !adminWorkspace}<FinishEvent onfinished={() => { archiveVersion++; setArchive(true); }} onunauthorized={() => role = null} />{/if}
+    <button class="quiet" aria-current={mainPages ? 'page' : undefined} disabled={formDisabled} onclick={() => openSection('mainPages')}>Основные страницы</button>
+    {#if !adminWorkspace}<FinishEvent onfinished={() => { archiveVersion++; section = null; setArchive(true); }} onunauthorized={() => role = null} />{/if}
   </nav>
 {/if}
 {/if}
@@ -219,6 +228,8 @@
   <Display onunauthorized={() => role = null} />
 {:else if adminDenied}
   <main class="centered"><h1>Админка доступна администратору</h1><p>Вы вошли как оператор.</p><a class="button" href="/operator">Перейти к рабочему экрану</a></main>
+{:else if mainPages}
+  <MainPages {role} />
 {:else if photobooth && adminWorkspace}
   <Photobooth />
 {:else if parameters && adminWorkspace}

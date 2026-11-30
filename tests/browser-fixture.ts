@@ -39,7 +39,8 @@ export const test = base.extend<{ app: App; capturePort: number; runGeneration: 
     let child: ChildProcess | undefined;
     const capture = createServer(async (_request, response) => {
       response.setHeader('Content-Type', 'text/html');
-      response.end((await readFile('WebServer/reelme.html', 'utf8')).replaceAll('https://reelme.natureonzoom.win', origin));
+      const html = await readFile('WebServer/reelme.html', 'utf8');
+      response.end(html.replace(/https:\/\/[^/"]+\/capture-loader\.js/, `${origin}/capture-loader.js`));
     });
     async function stop() {
       if (child && child.exitCode === null) {

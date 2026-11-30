@@ -14,8 +14,8 @@ status: active
 - [Контекст проектирования](spec-backbone.md) — принятые границы и переход к реализации.
 - [Задачи](tasks/index.json) — порядок выполнения, состояния и доказательства результатов.
 
-Размещение: `reelme.natureonzoom.win`, планируемая VPS AlmaLinux / 4 ГБ RAM, Caddy на входе;
-съёмка через локальный `reelme.html`, digiCamControl и Canon EOS 1100D на Windows 11 Pro.
+Приложение работает на `nskserver` за Caddy. [Переход на `reelme.face-moment.ru`](../deploy_to_nskserver.md#переход-на-reelmeface-momentru).
+Съёмка через локальный `reelme.html`, digiCamControl и Canon EOS 1100D на Windows 11 Pro.
 Код — TypeScript; фронтенд — Svelte 5, backend — Node.js / Fastify, БД — SQLite,
 медиа — диск VPS, генерация — fal.ai. Дни мероприятий — `Asia/Novosibirsk`, номера возобновляются ежедневно.
 Расчётная посещаемость — 100 человек в день.

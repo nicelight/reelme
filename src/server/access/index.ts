@@ -50,7 +50,8 @@ export async function createAccess(app: FastifyInstance, db: DB, config: Config,
     if (context(request, reply) !== 'installation') throw new HttpError(403, 'FORBIDDEN', 'Требуется ключ съёмочной установки');
   }
   async function requireOrigin(request: FastifyRequest) {
-    if (request.headers.origin !== config.origin) throw new HttpError(403, 'ORIGIN_REJECTED', 'Запрос разрешён только из интерфейса ReelMe');
+    const origin = request.headers.origin;
+    if (!origin || (origin !== config.origin && origin !== config.legacyOrigin)) throw new HttpError(403, 'ORIGIN_REJECTED', 'Запрос разрешён только из интерфейса ReelMe');
   }
   const loginSchema = z.object({ username: z.string().min(1).max(80), password: z.string().min(1).max(256) }).strict();
   app.post('/api/auth/login', { preHandler: requireOrigin, config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, async (request, reply) => {

@@ -7,3 +7,10 @@
 @media(prefers-reduced-motion:reduce) { *,*::before,*::after { transition:none !important; animation:none !important; scroll-behavior:auto !important; } }
 .surface-nav { display:flex; gap:8px; padding:8px 20px; border-bottom:1px solid var(--line); background:var(--surface); }
 .surface-nav [aria-current='page'] { color:var(--accent); background:var(--soft); }
+@media(max-width:639px) {
+  .app-header { padding-inline:16px; gap:8px; }
+  .app-header .brand { font-size:clamp(18px,5.5vw,22px); }
+  .app-header .brand-caption { padding-left:6px; }
+  .header-actions { gap:4px; }
+  .header-actions .quiet { padding:8px; font-size:13px; }
+}

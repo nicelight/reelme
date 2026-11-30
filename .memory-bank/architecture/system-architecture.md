@@ -48,8 +48,9 @@ status: active
 - Source: [PRD](../prd.md#получение-по-email).
 
 ### AD-005 — Caddy на входе VPS
-- Rule: входящий HTTP/HTTPS-трафик домена `reelme.natureonzoom.win` принимает Caddy.
-  Его конфигурация распределяет запросы между статическими файлами и серверным API.
+- Rule: Caddy принимает HTTPS для обоих доменов в период
+  [перехода](../../deploy_to_nskserver.md#переход-на-reelmeface-momentru) и передаёт
+  запросы одному приложению. Канонический origin задаёт адреса новой выдачи.
 - Binds: развёртывание, TLS, раздача клиентской сборки и проксирование API.
 - Verification: HTTPS-проверка домена, статики и маршрута к backend на целевом VPS.
 - Source: прямое решение оператора; [Caddy reverse proxy](https://caddyserver.com/docs/quick-starts/reverse-proxy),
