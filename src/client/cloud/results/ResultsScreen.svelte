@@ -146,7 +146,13 @@
       {/each}
     </svg>
     <header>
-      <div class="brand"><button type="button" aria-label="Предыдущая страница результатов" title="Предыдущая страница результатов" disabled={!hasPrevious || entering || !!selected} onclick={() => onturnpage(-1)}><Wordmark /></button></div>
+      <div class="brand">
+        {#if !isLatest}
+          <button class="next-page" type="button" aria-label="Следующая страница результатов"
+            title="Следующая страница результатов" disabled={entering || !!selected} onclick={() => onturnpage(1)}></button>
+        {/if}
+        <button class="previous-page" type="button" aria-label="Предыдущая страница результатов" title="Предыдущая страница результатов" disabled={!hasPrevious || entering || !!selected} onclick={() => onturnpage(-1)}><Wordmark /></button>
+      </div>
       {#if showProgress}
         <div class="progress-panel" aria-label="Готовящиеся видео">
           {#each Array.from({ length: 8 }) as _, index}
@@ -160,10 +166,6 @@
           {/each}
         </div>
       {:else}<button class="status-show" onclick={() => showProgress = true}>StatusShow</button>{/if}
-      {#if !isLatest}
-        <button class="next-page" type="button" aria-label="Следующая страница результатов"
-          title="Следующая страница результатов" disabled={entering || !!selected} onclick={() => onturnpage(1)}></button>
-      {/if}
     </header>
     <div class="grid" use:rimWave={{ pageVersion, gain: 1, previewVersion: 0 }} class:entering data-phase={phase} data-page-version={pageVersion}>
       {#each cells as id, index (id ?? index)}
@@ -244,8 +246,8 @@
   .results-shell { min-height:calc(100svh - var(--operator-chrome-height,0px)); font-family:Manrope,sans-serif; color:#fff4fb; display:flex; flex-direction:column; align-items:center; justify-content:center; padding:12px; gap:14px; background:#08060d; }
   .screen { --rim:#fa80d0; --halo:rgba(250,92,190,.22); --glass:rgba(46,23,48,.8); width:min(100%,calc((100svh - var(--operator-chrome-height,0px) - 24px) * 16 / 9)); aspect-ratio:16/9; position:relative; overflow:hidden; container-type:inline-size; background:radial-gradient(ellipse at 2% 0%,#3d1b39 0%,transparent 31%),radial-gradient(ellipse at 99% 94%,#27112f 0%,transparent 40%),#0d0a13; isolation:isolate; }
   .light-lines { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; z-index:-1; }
-  header { position:absolute; top:2.5cqw; left:3.5cqw; right:3.5cqw; display:flex; align-items:flex-start; justify-content:space-between; }
-  .brand { display:flex; align-items:center; gap:1cqw; font-size:1.8cqw; letter-spacing:.3cqw; font-weight:800; padding-top:.1cqw; }
+  header { --header-inset:3.5cqw; position:absolute; top:2.5cqw; inset-inline:var(--header-inset); display:flex; align-items:flex-start; justify-content:space-between; }
+  .brand { display:grid; grid-template-columns:minmax(var(--header-inset),max-content) auto; align-items:start; margin-left:calc(-1 * var(--header-inset)); font-size:1.8cqw; letter-spacing:.3cqw; font-weight:800; }
   .grid { position:absolute; inset:9cqw 3.5cqw 5.5cqw; display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); grid-template-rows:repeat(3,minmax(0,1fr)); gap:1.4cqw 2.3cqw; opacity:1; }
   .grid.entering { animation:page-arrival 700ms cubic-bezier(.23,1,.32,1) both; }
   .card { min-width:0; min-height:0; position:relative; border:1px solid transparent; border-radius:1.65cqw; padding:.8cqw; background:linear-gradient(125deg,var(--glass),#130e1bea 68%) padding-box,linear-gradient(145deg,#ac59967d,#7b406b70) border-box; box-shadow:0 .35cqw 1.2cqw #0005,0 0 .65cqw #f573c014,inset 0 .35cqw 1.4cqw #ed65be16; }
@@ -317,13 +319,12 @@
   @media(prefers-reduced-motion:reduce) { .grid.entering { animation:result-reveal 200ms ease both; } .egg-scene.shaking img { animation:none; } .bloom { display:none; } @keyframes result-reveal { from { opacity:0; } to { opacity:1; } } }
   .empty-cell { min-width:0; min-height:0; }
   .connection { position:absolute; bottom:.35cqw; left:3.5cqw; right:3.5cqw; text-align:center; font-size:.9cqw; color:#fff4fb; margin:0; }
-  .brand button { min-height:0; padding:0; border:0; box-shadow:none; background:transparent; color:#fff4fb; font:inherit; letter-spacing:inherit; cursor:pointer; }
-  .brand button:hover:not(:disabled) { background:transparent; }
-  .brand button:disabled { opacity:1; cursor:default; }
-  .brand button:focus-visible { outline:2px solid #f5a4df; outline-offset:3px; }
-  .next-page { width:max(44px,3.2cqw); height:min(44px,6cqw); min-height:0; padding:0; margin-left:auto; border:1px solid #9b508174; border-radius:12px; background:#341a3277; cursor:pointer; }
-  .next-page:focus-visible { outline:2px solid #f5a4df; outline-offset:3px; }
-  .status-show + .next-page { margin-left:8px; }
+  .previous-page { grid-column:2; margin-top:.1cqw; min-height:0; padding:0; border:0; box-shadow:none; background:transparent; color:#fff4fb; font:inherit; letter-spacing:inherit; cursor:pointer; }
+  .previous-page:hover:not(:disabled) { background:transparent; }
+  .previous-page:disabled { opacity:1; cursor:default; }
+  .previous-page:focus-visible { outline:2px solid #f5a4df; outline-offset:3px; }
+  .next-page { justify-self:end; width:max(44px,3.2cqw); height:min(44px,6cqw); min-height:0; padding:0; margin-inline:.15cqw; border:1px solid #9b508174; border-radius:12px; background:#341a3277; cursor:pointer; }
+  .next-page:focus-visible { outline:2px solid #f5a4df; outline-offset:-3px; }
   .portrait { max-width:none; }
   .progress-panel { position:absolute; top:-1.1cqw; left:23cqw; width:50cqw; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); grid-template-rows:repeat(4,1.3cqw); gap:.24cqw 1.8cqw; }
   .progress-slot { position:relative; min-width:0; min-height:0; display:flex; align-items:flex-start; justify-content:flex-start; gap:.6cqw; padding:0 0 .2cqw; border:0; border-radius:0; box-shadow:none; background:transparent; color:#ede0ec; font:500 .72cqw/1.2 Manrope,sans-serif; text-align:left; cursor:pointer; --stage:#db779e; }

@@ -36,6 +36,7 @@ async function projection(page: Page, sessions: () => DisplaySession[] = () => [
 const fulfilImage = (route: Route) => route.fulfill({ contentType: 'image/png', body: pixel });
 
 test('results stay put and mouse navigation stops at both ends', async ({ page }) => {
+  await page.setViewportSize({ width: 1672, height: 941 });
   await page.clock.install();
   await projection(page, () => Array.from({ length: 20 }, (_, index) => ready(index + 1)));
   await page.route('**/card/**', fulfilImage);
@@ -46,14 +47,26 @@ test('results stay put and mouse navigation stops at both ends', async ({ page }
   const first = page.locator('.card[data-position="0"]');
   await expect(first).toHaveAttribute('data-session', '20');
   await expect(next).toHaveCount(0);
+  const logo = prev.getByAltText('ReelMe');
+  const initialLogoPosition = await logo.boundingBox();
   await page.clock.fastForward(65_000);
   await expect(first).toHaveAttribute('data-session', '20');
   await prev.click();
   await expect(first).toHaveAttribute('data-session', '18');
+  await expect(next).toBeVisible();
+  const screen = page.getByRole('region', { name: 'Экран результатов ReelMe' });
+  const wideButton = (await next.boundingBox())!;
+  expect(await logo.boundingBox()).toEqual(initialLogoPosition);
+  expect(wideButton.x + wideButton.width).toBeLessThan(initialLogoPosition!.x);
+  expect(wideButton.x).toBeGreaterThanOrEqual((await screen.boundingBox())!.x);
   await page.clock.runFor(750);
   await prev.press('Enter');
   await expect(first).toHaveAttribute('data-session', '9');
   await expect(prev).toBeDisabled();
+  await page.setViewportSize({ width: 390, height: 844 });
+  const compactButton = (await next.boundingBox())!;
+  expect(compactButton.x + compactButton.width).toBeLessThan((await logo.boundingBox())!.x);
+  expect(compactButton.x).toBeGreaterThanOrEqual((await screen.boundingBox())!.x);
   await next.click();
   await expect(first).toHaveAttribute('data-session', '18');
   await next.click();
