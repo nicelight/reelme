@@ -1,154 +1,169 @@
-/** Owns page order and hatch timing, not media or server visibility. Late resources
- * from the opening snapshot join as ordinary cards, never replayed hatches.
- * A late ordinary card waits for the active centre move/hatch: it cannot occupy
- * the move's destination or enable paging before that move finishes.
- * Manual hiding immediately removes the ID even from an active page or hatch.
- * Supplied times are monotonic; this class starts no timers. */
-export const perimeter = [0, 1, 2, 3, 5, 6, 7, 8] as const;
+/** Owns page membership and hatch timing. Pages follow global number order
+ * between hatches. An active hatch reserves the first cell of the freshest page.
+ * Reordering keeps the selected page index. Expiry keeps the selected snapshot
+ * until the viewer leaves it. Supplied times are monotonic. */
 export type ResultPhase = 'egg' | 'shake' | 'bloom' | 'reveal' | 'result';
 export const hatchTiming = { shake: 1400, bloom: 2450, reveal: 2850, done: 4850 } as const;
-export class ResultsQueue {
-  cells: (string | null)[] = Array(9).fill(null);
-  pending: string[] = [];
-  circular: string[] = [];
-  seen = new Set<string>();
-  valid = new Set<string>();
-  hatched = new Set<string>();
-  phase: ResultPhase = 'result';
-  hatch: { id: string; started: number } | null = null;
-  completedAt: number | null = null;
-  movingUntil: number | null = null;
-  leavingUntil: number | null = null;
-  enteringUntil: number | null = null;
-  pageDue: number | null = null;
-  pageVersion = 0;
-  page = 0;
-  paged = false;
-  duration = 10000;
-  reduced = false;
+const pageSize = 9;
+type Result = { id: string; number: number };
 
-  get pageCount() { return Math.max(1, Math.ceil((this.circular.length + this.pending.length + (this.hatch ? 1 : 0)) / 9)); }
-  /** Existing ready results at reload are ordinary cards, never replayed eggs. */
-  bootstrap(ids: string[], now: number) {
-    this.seen = new Set(ids); this.valid = new Set(ids); this.hatched = new Set(ids); this.circular = [...ids];
-    if (ids.length >= 9) { this.paged = true; this.openPage(now); }
-    else {
-      const shown = ids.slice(0, 9);
-      shown.slice(0, -1).forEach((id, index) => this.cells[perimeter[index]] = id);
-      this.cells[4] = shown.at(-1) ?? null;
-      this.completedAt = now - 2000;
-    }
+export class ResultsQueue {
+  // Pages and their contents run from oldest to freshest. The egg is appended
+  // temporarily so it renders first until the completed result is sorted.
+  pages: string[][] = [[]];
+  private pending: { id: string; ordinary: boolean }[] = [];
+  seen = new Set<string>();
+  hatched = new Set<string>();
+  page = 0;
+  pageVersion = 0;
+  enteringUntil: number | null = null;
+  reduced = false;
+  private valid = new Set<string>();
+  private eligible = new Set<string>();
+  private retained = new Set<string>();
+  private numbers = new Map<string, number>();
+  private hatch: { id: string; started: number; phase: ResultPhase } | null = null;
+
+  private get latest() { return this.pages.length - 1; }
+  private members(page: number) {
+    return this.pages[page].filter(id => this.valid.has(id) || (page === this.page && this.retained.has(id)));
   }
-  sync(ids: string[], now: number, animate = true, initialIds: ReadonlySet<string> = new Set()) {
-    const valid = new Set(ids); this.valid = valid;
-    this.pending = this.pending.filter(id => valid.has(id));
-    this.circular = this.circular.filter(id => valid.has(id));
-    // Current page is a snapshot: expiry changes future eligibility only.
-    for (const id of ids) if (!this.seen.has(id)) {
+  private get visiblePages() {
+    return this.pages.flatMap((ids, page) =>
+      page === this.page || page === this.latest || ids.some(id => this.valid.has(id)) ? [page] : []);
+  }
+  get pageCount() { return this.visiblePages.length; }
+  get pagePosition() { return this.visiblePages.indexOf(this.page); }
+  get isLatest() { return this.page === this.latest; }
+  get hasPrevious() { return this.pagePosition > 0; }
+  get phase(): ResultPhase { return this.isLatest ? this.hatch?.phase ?? 'result' : 'result'; }
+  get hatchId() { return this.isLatest ? this.hatch?.id ?? null : null; }
+  get cells(): (string | null)[] {
+    const ids = this.members(this.page).reverse();
+    return Array.from({ length: pageSize }, (_, index) => ids[index] ?? null);
+  }
+
+  /** Opening-snapshot cards are shown without a hatch, including late decodes. */
+  bootstrap(results: Result[], saved: string[][], page?: number, snapshot = results) {
+    for (const { id, number } of snapshot) this.numbers.set(id, number);
+    this.pages = saved.length ? saved.map(ids => ids.filter(id => this.numbers.has(id))) : [[]];
+    this.valid = new Set(results.map(({ id }) => id));
+    this.eligible = new Set(this.numbers.keys());
+    const assigned = new Set(this.pages.flat());
+    for (const { id } of [...results].sort((a, b) => a.number - b.number)) {
+      if (!assigned.has(id)) this.append(id);
       this.seen.add(id);
-      if (!initialIds.has(id)) { this.pending.push(id); continue; }
-      this.hatched.add(id); this.circular.push(id);
+      this.hatched.add(id);
+    }
+    this.orderPages();
+    this.page = page !== undefined && this.pages[page]?.length ? page : this.latest;
+  }
+
+  sync(results: Result[], now: number, animate: boolean, initialIds: ReadonlySet<string>, eligible: Set<string>) {
+    this.eligible = eligible;
+    for (const { id, number } of results) this.numbers.set(id, number);
+    const current = this.members(this.page);
+    this.valid = new Set(results.map(({ id }) => id));
+    for (const id of current) if (!this.valid.has(id)) this.retained.add(id);
+    this.pending = this.pending.filter(({ id }) => this.valid.has(id));
+    for (const { id } of results) {
+      if (this.seen.has(id)) continue;
+      this.seen.add(id);
+      if (initialIds.has(id) && this.pages.some(page => page.includes(id))) this.hatched.add(id);
+      else this.pending.push({ id, ordinary: initialIds.has(id) });
     }
     if (animate) this.advance(now);
   }
+
   hide(id: string) {
     this.valid.delete(id);
-    this.pending = this.pending.filter(value => value !== id);
-    this.circular = this.circular.filter(value => value !== id);
-    if (this.cells[4] === id) {
-      this.hatch = null;
-      this.movingUntil = null;
-      this.completedAt = null;
-      this.phase = 'result';
-    }
-    this.cells = this.cells.map(value => value === id ? null : value);
-    this.page = Math.min(this.page, this.pageCount - 1);
-    if (!this.cells.some(Boolean) && !this.circular.length && !this.pending.length) {
-      this.paged = false;
-      this.pageDue = this.leavingUntil = this.enteringUntil = null;
-    }
+    this.eligible.delete(id);
+    this.retained.delete(id);
+    this.pending = this.pending.filter(value => value.id !== id);
+    this.pages = this.pages.map(page => page.filter(value => value !== id));
+    if (this.hatch?.id === id) this.hatch = null;
   }
-  nextPage(now: number) {
-    if (!this.paged || this.leavingUntil !== null || (this.enteringUntil !== null && now < this.enteringUntil)) return;
-    this.pageDue = now;
-    this.advance(now);
-  }
-  private placeOrdinary(now: number) {
-    // A moving centre owns the next free position until its hatch completes.
-    if (this.paged || this.movingUntil !== null || this.hatch) return;
-    for (const id of this.circular) if (!this.cells.includes(id)) {
-      const position = this.cells[4] === null ? 4 : perimeter.find(index => this.cells[index] === null);
-      if (position === undefined) break;
-      this.cells[position] = id; this.completedAt ??= now - 2000;
-    }
-    if (this.cells.every(Boolean)) { this.paged = true; this.pageDue = now + this.duration; }
-  }
-  private rotate(id: string) { if (this.valid.has(id)) this.circular = [...this.circular.filter(value => value !== id), id]; }
-  private beginHatch(now: number) {
-    const id = this.pending.shift(); if (!id) return;
-    this.cells[4] = id; this.hatch = { id, started: now }; this.phase = 'egg'; this.completedAt = null;
-  }
-  private openPage(now: number) {
-    this.cells = Array(9).fill(null); this.pageVersion++;
-    const upcoming = this.pending[0];
-    const ordinary = this.circular.filter(id => id !== upcoming).slice(0, upcoming ? 8 : 9);
-    ordinary.forEach((id, index) => { this.cells[upcoming ? perimeter[index] : index] = id; this.rotate(id); });
-    this.phase = 'result'; this.hatch = null; this.completedAt = null;
-    if (upcoming) this.beginHatch(now);
-    if (!this.cells.some(Boolean)) { this.paged = false; this.pageDue = null; }
-    else this.pageDue = now + this.duration;
+
+  turn(direction: -1 | 1, now: number) {
+    if (this.enteringUntil !== null) return;
+    const pages = this.visiblePages;
+    const target = pages[pages.indexOf(this.page) + direction];
+    if (target === undefined) return;
+    this.showPage(target);
     this.enteringUntil = now + (this.reduced ? 200 : 700);
   }
+
+  private showPage(page: number) {
+    this.page = page;
+    this.pageVersion++;
+    this.retained.clear();
+    this.enteringUntil = null;
+  }
+
+  private compare(a: string, b: string) {
+    return this.numbers.get(a)! - this.numbers.get(b)! || b.localeCompare(a);
+  }
+
+  private orderPages() {
+    const ordered = this.pages.flat().sort((a, b) => this.compare(a, b));
+    let offset = 0;
+    // Keep each page's size and index, including spaces left by hides.
+    this.pages = this.pages.map(ids => {
+      const start = offset;
+      offset += ids.length;
+      return ordered.slice(start, offset);
+    });
+  }
+
+  private append(id: string) {
+    const latest = this.pages[this.latest].filter(id =>
+      this.eligible.has(id) || (this.isLatest && this.retained.has(id)));
+    this.pages[this.latest] = latest;
+    if (latest.length === pageSize) this.pages.push([id]);
+    else latest.push(id);
+  }
+
   advance(now: number) {
     if (this.enteringUntil !== null && now >= this.enteringUntil) this.enteringUntil = null;
-    if (this.leavingUntil !== null) {
-      if (now < this.leavingUntil) return;
-      this.leavingUntil = null; this.page = (this.page + 1) % this.pageCount; this.openPage(now);
-    }
     if (this.hatch) {
       const elapsed = now - this.hatch.started;
-      const done = this.reduced ? 1850 : hatchTiming.done;
-      if (elapsed >= done) {
-        const id = this.hatch.id; this.hatched.add(id);
-        if (this.valid.has(id)) this.circular = [id, ...this.circular.filter(value => value !== id)];
-        this.hatch = null; this.phase = 'result'; this.completedAt = now;
-        if (!this.paged && this.cells.every(Boolean)) { this.paged = true; this.pageDue = now + this.duration; }
-      } else {
-        this.phase = this.reduced ? (elapsed >= 1400 ? 'reveal' : 'egg')
+      if (elapsed < (this.reduced ? 1850 : hatchTiming.done)) {
+        this.hatch.phase = this.reduced ? (elapsed >= 1400 ? 'reveal' : 'egg')
           : elapsed >= hatchTiming.reveal ? 'reveal' : elapsed >= hatchTiming.bloom ? 'bloom' : elapsed >= hatchTiming.shake ? 'shake' : 'egg';
+        return;
+      }
+      this.hatched.add(this.hatch.id);
+      this.hatch = null;
+      this.orderPages();
+    }
+    while (this.pending.length) {
+      const { id, ordinary } = this.pending.shift()!;
+      const wasLatest = this.isLatest;
+      this.append(id);
+      if (ordinary) {
+        this.hatched.add(id);
+        this.orderPages();
+      } else {
+        if (wasLatest && !this.isLatest) this.showPage(this.latest);
+        this.hatch = { id, started: now, phase: 'egg' };
+        return;
       }
     }
-    this.placeOrdinary(now);
-    if (this.paged) {
-      if (this.pageDue !== null && now >= this.pageDue && !this.hatch) {
-        this.pageDue = null; this.leavingUntil = now + (this.reduced ? 160 : 280);
-      }
-      return;
-    }
-    if (this.hatch) return;
-    if (this.movingUntil !== null) {
-      if (now < this.movingUntil) return;
-      this.movingUntil = null;
-      const id = this.cells[4]; const free = perimeter.find(index => !this.cells[index]);
-      if (id && free !== undefined) { this.cells[free] = id; this.cells[4] = null; this.rotate(id); }
-      this.beginHatch(now); return;
-    }
-    if (!this.pending.length) return;
-    if (!this.cells[4]) this.beginHatch(now);
-    else if (perimeter.some(index => !this.cells[index]) && this.completedAt !== null && now >= this.completedAt + 2000) this.movingUntil = now + (this.reduced ? 160 : 280);
   }
+
   nextWake(now: number): number | null {
-    const deadlines = [this.pageDue, this.movingUntil, this.leavingUntil, this.enteringUntil];
+    const deadlines = this.enteringUntil === null ? [] : [this.enteringUntil];
     if (this.hatch) {
       const times = this.reduced ? [1400, 1850] : Object.values(hatchTiming);
-      deadlines.push(...times.map(value => this.hatch!.started + value).filter(value => value > now));
-    } else if (!this.paged && this.pending.length && this.completedAt !== null && this.movingUntil === null) deadlines.push(this.completedAt + 2000);
-    const next = deadlines.filter((value): value is number => value !== null && value > now);
+      deadlines.push(...times.map(value => this.hatch!.started + value));
+    }
+    const next = deadlines.filter(value => value > now);
     return next.length ? Math.min(...next) : null;
   }
-  /** Suspend decorative choreography, not server-owned expiration, while hidden. */
+
+  /** Server-owned expiration continues while the choreography is paused. */
   shiftTime(by: number) {
     if (this.hatch) this.hatch.started += by;
-    for (const key of ['completedAt', 'movingUntil', 'leavingUntil', 'enteringUntil', 'pageDue'] as const) if (this[key] !== null) this[key]! += by;
+    if (this.enteringUntil !== null) this.enteringUntil += by;
   }
 }

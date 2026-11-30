@@ -35,62 +35,124 @@ async function projection(page: Page, sessions: () => DisplaySession[] = () => [
 }
 const fulfilImage = (route: Route) => route.fulfill({ contentType: 'image/png', body: pixel });
 
-test('REELME advances the results before their timer by click or keyboard', async ({ page }) => {
-  await projection(page, () => Array.from({ length: 12 }, (_, index) => ready(index + 1)));
+test('results stay put and mouse navigation stops at both ends', async ({ page }) => {
+  await page.clock.install();
+  await projection(page, () => Array.from({ length: 20 }, (_, index) => ready(index + 1)));
   await page.route('**/card/**', fulfilImage);
   await page.goto(origin + '/results');
+  const prev = page.getByRole('button', { name: 'Предыдущая страница результатов' });
   const next = page.getByRole('button', { name: 'Следующая страница результатов' });
-  await expect(next.getByAltText('ReelMe')).toBeVisible();
-  const firstSlot = page.locator('.card[data-position="0"]');
-  await expect(firstSlot).toHaveAttribute('data-session', '1');
+  await expect(prev.getByAltText('ReelMe')).toBeVisible();
+  const first = page.locator('.card[data-position="0"]');
+  await expect(first).toHaveAttribute('data-session', '20');
+  await expect(next).toHaveCount(0);
+  await page.clock.fastForward(65_000);
+  await expect(first).toHaveAttribute('data-session', '20');
+  await prev.click();
+  await expect(first).toHaveAttribute('data-session', '18');
+  await page.clock.runFor(750);
+  await prev.press('Enter');
+  await expect(first).toHaveAttribute('data-session', '9');
+  await expect(prev).toBeDisabled();
   await next.click();
-  await expect(firstSlot).toHaveAttribute('data-session', '10', { timeout: 3_000 });
-  await expect(next).toBeEnabled();
-  await next.press('Enter');
-  await expect(firstSlot).toHaveAttribute('data-session', '7', { timeout: 3_000 });
+  await expect(first).toHaveAttribute('data-session', '18');
+  await next.click();
+  await expect(first).toHaveAttribute('data-session', '20');
+  await expect(next).toHaveCount(0);
 });
 
-test('the large QR pauses paging for five seconds and resumes the remaining interval', async ({ page }) => {
+test('the large QR holds the current page for five seconds while the next egg queues', async ({ page }) => {
   await page.clock.install();
-  let count = 10;
+  let count = 9;
   await projection(page, () => Array.from({ length: count }, (_, index) => ready(index + 1)));
   await page.route('**/card/**', fulfilImage);
   await page.goto(origin + '/results');
   const ninth = page.locator('.card[data-session="9"]');
-  await expect(ninth).toBeVisible();
-  await page.clock.fastForward(7_500);
   await ninth.hover({ position: { x: 30, y: 30 } });
   await ninth.getByRole('button', { name: 'Большой QR' }).click();
   const dialog = page.getByRole('dialog', { name: /Большой QR.*009/ });
   await expect(dialog).toBeVisible();
   const image = dialog.getByRole('img');
   const initialSrc = await image.getAttribute('src');
-  expect(initialSrc).toBeTruthy();
-  const grid = page.locator('.grid');
-  const firstVersion = await grid.getAttribute('data-page-version');
-  count = 11;
+  count = 10;
   await page.clock.fastForward(4_000);
-  await expect(grid).toHaveAttribute('data-page-version', firstVersion!);
   await expect(ninth).toHaveCount(1);
-  await expect(image).toBeVisible();
   await expect(image).toHaveAttribute('src', initialSrc!);
+  await expect(page.locator('.egg-scene')).toHaveCount(0);
   await page.clock.fastForward(1_100);
   await expect(dialog).toHaveCount(0);
-  await page.clock.fastForward(600);
-  await expect(grid).toHaveAttribute('data-page-version', firstVersion!);
-  await page.clock.fastForward(2_000);
-  await page.clock.fastForward(400);
-  await expect(grid).not.toHaveAttribute('data-page-version', firstVersion!);
-  await expect(page.locator('.card[data-position="4"]')).toHaveAttribute('data-session', '11');
-  await page.clock.fastForward(800);
-  const tenth = page.locator('.card[data-session="10"]');
-  await tenth.hover({ position: { x: 30, y: 30 } });
-  await expect(tenth.getByRole('button', { name: 'Убрать с экрана' })).toBeVisible();
+  await expect(page.locator('.card[data-position="0"]')).toHaveAttribute('data-session', '10');
+  await expect(page.locator('.egg-scene')).toBeVisible();
+});
+
+test('a new page opens in the background and video playback returns to the same older page', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  let count = 18;
+  await projection(page, () => Array.from({ length: count }, (_, index) => ready(index + 1)));
+  await page.route('**/card/**', fulfilImage);
+  await page.route('**/api/display/*/video-details', route => route.fulfill({ json: {
+    number: 9, model: null, testVideo: true, costUsd: 0,
+  } }));
+  await page.goto(origin + '/operator');
+  const first = page.locator('.card[data-position="0"]');
+  await expect(first).toHaveAttribute('data-session', '18');
+  await page.getByRole('button', { name: 'Предыдущая страница результатов' }).click();
+  await expect(first).toHaveAttribute('data-session', '9');
+  const selection = page.locator('footer[aria-label="Страница 1 из 3"]');
+  count = 19;
+  await expect(selection).toBeVisible();
+  await expect(first).toHaveAttribute('data-session', '9');
+  await expect(page.locator('.egg-scene')).toHaveCount(0);
+  await page.reload();
+  await expect(selection).toBeVisible();
+  await expect(first).toHaveAttribute('data-session', '9');
+  await first.hover({ position: { x: 30, y: 30 } });
+  await first.getByRole('link', { name: 'Посмотреть' }).click();
+  await expect(page.getByRole('heading', { name: 'Генерация № 009' })).toBeVisible();
+  expect(page.context().pages()).toHaveLength(1);
+  await page.getByRole('link', { name: 'Назад к результатам' }).click();
+  await expect(page).toHaveURL(/\/operator\?/);
+  await expect(selection).toBeVisible();
+  await expect(first).toHaveAttribute('data-session', '9');
+  const next = page.getByRole('button', { name: 'Следующая страница результатов' });
+  await next.click();
+  await expect(first).toHaveAttribute('data-session', '18');
+  await next.click();
+  await expect(first).toHaveAttribute('data-session', '19');
+  await expect(next).toHaveCount(0);
+});
+
+test('a late number hatches on the fresh page, then restores global order without a page turn', async ({ page }) => {
+  await page.clock.install();
+  let lateReady = false;
+  await projection(page, () => Array.from({ length: 12 }, (_, index) => ready(index + 1))
+    .filter(item => lateReady || item.number !== 5));
+  await page.route('**/card/**', fulfilImage);
+  await page.goto(origin + '/results');
+  const grid = page.locator('.grid');
+  const cardNumbers = () => grid.locator('.card').evaluateAll(cards => cards.map(card => card.getAttribute('data-session')));
+  await expect.poll(cardNumbers).toEqual(['12', '11']);
+
+  lateReady = true;
+  await page.clock.fastForward(2100);
+  await expect(grid.locator('[data-position="0"][data-session="5"] .egg-scene')).toBeVisible();
+  await expect.poll(cardNumbers).toEqual(['5', '12', '11']);
+  await page.getByRole('button', { name: 'Предыдущая страница результатов' }).click();
+  const selected = page.locator('footer[aria-label="Страница 1 из 2"]');
+  await expect(selected).toBeVisible();
+  await expect.poll(cardNumbers).toEqual(['10', '9', '8', '7', '6', '4', '3', '2', '1']);
   const version = await grid.getAttribute('data-page-version');
-  await page.clock.fastForward(11_000);
-  await page.clock.fastForward(500);
-  await expect(grid).not.toHaveAttribute('data-page-version', version!);
-  await expect(page.getByRole('button', { name: 'Убрать с экрана' })).toHaveCount(0);
+
+  await page.clock.fastForward(5000);
+  const oldest = ['9', '8', '7', '6', '5', '4', '3', '2', '1'];
+  await expect.poll(cardNumbers).toEqual(oldest);
+  await expect(selected).toBeVisible();
+  await expect(grid).toHaveAttribute('data-page-version', version!);
+  await page.reload();
+  await expect(selected).toBeVisible();
+  await expect.poll(cardNumbers).toEqual(oldest);
+  await page.getByRole('button', { name: 'Следующая страница результатов' }).click();
+  await expect.poll(cardNumbers).toEqual(['12', '11', '10']);
 });
 
 test.describe('touchscreen results', () => {
@@ -117,8 +179,7 @@ test.describe('touchscreen results', () => {
     await projection(page);
     await page.route('**/card/**', fulfilImage);
     await page.goto(origin + '/results');
-    const next = page.getByRole('button', { name: 'Следующая страница результатов' });
-    await expect(next).toBeDisabled();
+    await expect(page.getByRole('button', { name: 'Следующая страница результатов' })).toHaveCount(0);
     const trigger = page.getByRole('button', { name: 'Действия истории № 001' });
     await trigger.tap();
     const menu = page.getByRole('group', { name: 'Действия истории № 001' });

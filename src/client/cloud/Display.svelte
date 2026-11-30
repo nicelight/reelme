@@ -4,6 +4,7 @@
    * not when their animations finish. Deprecated cards stay local until reload.
    * Polling cannot start another load for an active or deprecated id. Date/unmount
    * cancellation and generation checks reject completions from the previous screen.
+   * Stores page layout and selection in this tab for reload and playback.
    * Confirmed manual hides take precedence over active page snapshots, in-flight
    * loads and older polls. A hidden result keeps its guest delivery and archive. */
   import { onMount } from 'svelte';
@@ -31,19 +32,26 @@
   let displayEventKey = $state('');
   let hideCard: (id: string) => Promise<void>;
   let setQrOpen: (open: boolean) => void;
-  let nextPage: () => void;
+  let turnPage: (direction: -1 | 1) => void;
+  const storageKey = 'reelme.results.pages';
+  const returnQuery = new URLSearchParams(location.search);
+  function videoHref(id: string, page: number) {
+    const params = new URLSearchParams({ video: id, from: location.pathname,
+      displayPage: String(page), displayEvent: displayEventKey });
+    return '/results?' + params;
+  }
   const decoded = new Map<string, Awaited<ReturnType<typeof loadCardImages>>>();
   const scene = $derived.by(() => {
     revision;
-    return { cells: [...queue.cells], phase: queue.phase, page: queue.page, pageCount: queue.pageCount,
-      pageVersion: queue.pageVersion, completedIds: [...queue.hatched], moving: queue.movingUntil !== null,
-      leaving: queue.leavingUntil !== null, entering: queue.enteringUntil !== null,
-      canAdvance: queue.paged && queue.leavingUntil === null && queue.enteringUntil === null };
+    return { cells: queue.cells, phase: queue.phase, hatchId: queue.hatchId, page: queue.pagePosition,
+      pageCount: queue.pageCount, pageVersion: queue.pageVersion, completedIds: [...queue.hatched],
+      entering: queue.enteringUntil !== null, hasPrevious: queue.hasPrevious, isLatest: queue.isLatest };
   });
   onMount(() => {
     let stopped = false;
     const lifecycle = new AbortController();
     let initialized = false;
+    let savedLayout = '';
     let firstIds: Set<string> | undefined;
     let projection: TodayDisplay | undefined;
     let anchor = 0;
@@ -106,8 +114,19 @@
     }
     function publish() {
       revision++;
-      // Keep current page metadata/decoded resources even after API expiry.
-      const retain = new Set([...queue.cells, ...queue.circular, ...queue.pending]);
+      if (initialized) {
+        const saved = JSON.stringify({ event: displayEventKey, pages: queue.pages });
+        if (saved !== savedLayout) {
+          savedLayout = saved;
+          try { sessionStorage.setItem(storageKey, saved); } catch { /* Storage may be disabled. */ }
+        }
+        const previous = history.state?.results;
+        if (previous?.event !== displayEventKey || previous?.page !== queue.page) {
+          history.replaceState({ ...history.state, results: { event: displayEventKey, page: queue.page } }, '');
+        }
+      }
+      // Keep decoded resources for the active expiry snapshot and other live cards.
+      const retain = new Set(queue.cells);
       const next = { ...sessions };
       for (const id of Object.keys(next)) if (!retain.has(id) && !projection?.sessions.some(item => item.id === id)) delete next[id];
       sessions = next;
@@ -138,10 +157,21 @@
         // First response is one bootstrap snapshot; do not hatch old results simply
         // because one image was slower to decode than another.
         if (live.some(item => firstIds?.has(item.id) && loads.get(item.id)?.state === 'loading')) return;
-        queue.bootstrap(available.filter(item => firstIds?.has(item.id)).map(item => item.id), now);
+        let saved: string[][] = [];
+        try {
+          const stored = JSON.parse(sessionStorage.getItem(storageKey) ?? 'null');
+          if (stored?.event === displayEventKey) {
+            saved = stored.pages.map((page: string[]) => page.filter(id => firstIds?.has(id) && !hidden.has(id)));
+          }
+        } catch { /* Reconstruct pages from the opening snapshot if storage is unavailable. */ }
+        const previous = history.state?.results;
+        const requestedPage = previous?.event === displayEventKey ? previous.page
+          : returnQuery.get('displayEvent') === displayEventKey ? Number(returnQuery.get('displayPage')) : undefined;
+        queue.bootstrap(available.filter(item => firstIds?.has(item.id)), saved, requestedPage,
+          live.filter(item => firstIds?.has(item.id)));
         initialized = true;
       }
-      queue.sync(available.map(item => item.id), now, pausedAt === null, firstIds);
+      queue.sync(available, now, pausedAt === null, firstIds ?? new Set(), new Set(live.map(item => item.id)));
       publish();
       if (retry) void prepare(retry, true);
     }
@@ -209,7 +239,6 @@
         }
         displayEventKey = screenKey; projection = next; anchor = next.serverNow; anchorClock = started;
         excludeHidden(next.hiddenIds ?? []);
-        queue.duration = next.pageDurationSeconds * 1000;
         firstIds ??= new Set(serverReadySessions().map(item => item.id));
         error = '';
         issues = next.sessions.filter(item => item.error || item.simulation && item.simulation.status !== 'pending');
@@ -245,9 +274,9 @@
       document.querySelectorAll('.results-shell .bloom,.results-shell .egg-scene img,.results-shell .grid').forEach(node => node.getAnimations().forEach(animation => { if (paused) animation.pause(); else animation.play(); }));
     }
     setQrOpen = open => { qrOpen = open; visibility(); };
-    nextPage = () => {
+    turnPage = direction => {
       if (pausedAt !== null) return;
-      queue.nextPage(performance.now());
+      queue.turn(direction, performance.now());
       publish();
     };
     function preference() { reduced = media.matches; queue.reduced = reduced; if (pausedAt === null) queue.advance(performance.now()); publish(); }
@@ -263,7 +292,8 @@
 </script>
 <ResultsScreen {...scene} {sessions} {reduced} {resourcesReady} error={stageError || error} {progress} {loadStates}
   {displayEventKey} {hiddenIds} onhide={id => hideCard(id)} getQr={id => decoded.get(id)?.qr}
-  onqrchange={open => setQrOpen(open)} onnextpage={() => nextPage()} />
+  onqrchange={open => setQrOpen(open)} onturnpage={direction => turnPage(direction)}
+  viewHref={id => videoHref(id, queue.page)} />
 
 {#if !publicScreen && issues.length}
   <section class="operator-issues" aria-label="Сообщения обработки">
