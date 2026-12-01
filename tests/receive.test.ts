@@ -10,6 +10,7 @@ import { preparedSession } from './receive-fixture.js';
 import { openDatabase } from '../src/server/db.js';
 import { publishReady, readyCard } from '../src/server/sessions/receive.js';
 import { createApp } from '../src/server/app.js';
+import { readConfig } from '../src/server/config.js';
 import type { ReceiveStatus } from '../src/shared/receive.js';
 import QRCode from 'qrcode';
 import jsQR from 'jsqr';
@@ -110,6 +111,56 @@ test('restart publishes saved media without FFmpeg and preserves scoped guest li
   db.prepare('DELETE FROM capture_sessions WHERE id=?').run(first.id);
   assert.equal((await f.app.inject(download)).statusCode, 404); assert.equal((await f.app.inject(api)).statusCode, 404);
   assert.equal((await f.app.inject(view.videoUrl)).statusCode, 404);
+});
+
+test('canonical origin changes new QR URLs and preserves old delivery and account access', async t => {
+  const f = await fixture();
+  t.after(() => f.close());
+  const oldOrigin = f.config.origin;
+  const newOrigin = 'https://canonical.test';
+  const bytes = await videoBytes(f.root, 2);
+  const first = await preparedSession(f.config.dataDir, bytes);
+  await f.restart();
+  await f.app.ready();
+
+  const db = openDatabase(f.config.dataDir);
+  t.after(() => db.close());
+  const before = readyCard(db, oldOrigin, first.id)!;
+  const oldLink = new URL(before.receiveUrl);
+  const qr = (id: string) => readFile(join(f.config.dataDir, 'media', 'sessions', id, 'qr.png'));
+  const oldQr = await qr(first.id);
+
+  const env = { APP_ORIGIN: oldOrigin, APP_CANONICAL_ORIGIN: newOrigin };
+  for (const [key, value] of Object.entries(env)) {
+    const previous = process.env[key];
+    t.after(() => { if (previous === undefined) delete process.env[key]; else process.env[key] = previous; });
+    process.env[key] = value;
+  }
+  const { origin, legacyOrigin } = readConfig();
+  assert.equal(origin, newOrigin);
+  assert.equal(legacyOrigin, oldOrigin);
+  const second = await preparedSession(f.config.dataDir, bytes, 2);
+  Object.assign(f.config, { origin, legacyOrigin });
+  await f.restart();
+  await f.app.ready();
+
+  assert.deepEqual(await qr(first.id), oldQr);
+  const { data, info } = await sharp(await qr(second.id)).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  const newQrUrl = jsQR(new Uint8ClampedArray(data), info.width, info.height)?.data;
+  assert.equal(newQrUrl, readyCard(db, newOrigin, second.id)?.receiveUrl);
+  assert.ok(newQrUrl?.startsWith(newOrigin + '/receive/'));
+  assert.equal(new URL(readyCard(db, newOrigin, first.id)!.receiveUrl).pathname, oldLink.pathname);
+
+  const api = '/api' + oldLink.pathname;
+  const oldHeaders = { host: oldLink.host, origin: oldOrigin };
+  assert.equal((await f.app.inject({ url: oldLink.pathname, headers: oldHeaders })).statusCode, 200);
+  const view = (await f.app.inject({ url: api, headers: oldHeaders })).json<ReceiveStatus>();
+  assert.deepEqual((await f.app.inject({ url: view.downloadUrl, headers: oldHeaders })).rawPayload, bytes);
+  assert.equal((await f.app.inject({ method: 'POST', url: api + '/activity', headers: oldHeaders, payload: { id: randomUUID(), action: 'share_cancelled' } })).statusCode, 204);
+  for (const requestOrigin of [oldOrigin, newOrigin, 'https://foreign.test']) {
+    const response = await f.app.inject({ method: 'POST', url: '/api/auth/login', headers: { origin: requestOrigin }, payload: { username: 'operator', password: 'test-password' } });
+    assert.equal(response.statusCode, requestOrigin === 'https://foreign.test' ? 403 : 200);
+  }
 });
 
 test('email acceptance is atomic, first confirmation is fixed and only failed permits manual retry', async t => {

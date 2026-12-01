@@ -5,6 +5,7 @@ import { join, resolve } from 'node:path';
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
 import { openDatabase } from '../src/server/db.js';
 import { preparedSession } from './receive-fixture.js';
+import { eventDate } from '../src/server/sessions/index.js';
 
 test('visitor form at mobile/desktop: validation, pending, retry, sent, restart and download', async ({ page, request }) => {
   const root = await mkdtemp(join(tmpdir(), 'reelme-receive-ui-'));
@@ -14,7 +15,7 @@ test('visitor form at mobile/desktop: validation, pending, retry, sent, restart 
   const video = join(root, 'fixture.mp4');
   execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'color=c=blue:s=320x240:d=2:r=10', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', video]);
   const bytes = await readFile(video);
-  const session = await preparedSession(dataDir, bytes);
+  const session = await preparedSession(dataDir, bytes, 1, eventDate(Date.now()));
   const config = { dataDir, clientDir: resolve('dist/client'), origin: 'http://127.0.0.1:3198', host: '127.0.0.1', port: 3198 };
   let child: ChildProcess | undefined;
   async function stop() {

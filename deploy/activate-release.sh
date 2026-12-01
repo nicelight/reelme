@@ -8,12 +8,19 @@ commit=${3:?}
 checksum=${4:?}
 log_dir="/srv/reelme/releases/$release"
 backup="/var/backups/reelme/before-$release"
-origin=https://reelme.natureonzoom.win
 cd "$stage"
 echo "$checksum  source.tar.gz" | sha256sum -c -
 mkdir src
 tar -xzf source.tar.gz -C src
 cd /srv/reelme
+# Read the optional probe target from the runtime project settings without
+# evaluating the Compose .env as shell code.
+origin=$(sed -n 's/^REELME_VERIFY_ORIGIN=//p' .env)
+origin=${origin:-https://reelme.natureonzoom.win}
+if [[ ! "$origin" =~ ^https://[a-zA-Z0-9]([a-zA-Z0-9.-]*[a-zA-Z0-9])?$ ]]; then
+  echo 'REELME_VERIFY_ORIGIN должен быть HTTPS origin без пути, порта и кавычек' >&2
+  exit 2
+fi
 docker compose config --quiet
 # Production compose or infrastructure changes require their own rollout.
 cmp compose.yaml "$stage/src/deploy/compose.yaml"

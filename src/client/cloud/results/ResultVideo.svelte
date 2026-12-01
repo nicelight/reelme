@@ -1,6 +1,7 @@
 <script lang="ts">
   import Wordmark from '../../brand/Wordmark.svelte';
-  /** Staff playback uses the selected display or archive video. Billing can arrive while it is playing. */
+  /** Staff playback keeps the originating results selection or archive link.
+   * Billing can arrive while the video is playing. */
   import { onMount } from 'svelte';
   import { api, ApiError } from '../api';
   import { formatUsd } from '../money';
@@ -14,6 +15,14 @@
   let mediaError = $state(false);
   let detailsOpen = $state(false);
   const base = $derived((archiveEvent === null ? '/display' : '/events/' + encodeURIComponent(archiveEvent)) + '/' + encodeURIComponent(id));
+  const query = new URLSearchParams(location.search);
+  const resultsPath = query.get('from') === '/operator' ? '/operator' : '/results';
+  const backQuery = new URLSearchParams();
+  for (const key of ['displayPage', 'displayEvent']) {
+    const value = query.get(key);
+    if (value !== null) backQuery.set(key, value);
+  }
+  const resultsHref = backQuery.size ? resultsPath + '?' + backQuery : resultsPath;
   const model = $derived(details?.model ? modelName(details.model) : 'Не указана');
 
   onMount(() => {
@@ -43,7 +52,7 @@
   <div class="wrap">
     <div class="masthead">
       <span class="wordmark"><Wordmark /></span>
-      <a href={archiveEvent === null ? '/results' : '/operator?archive=' + encodeURIComponent(archiveEvent)}>{archiveEvent === null ? 'К результатам' : 'К мероприятию'} <span aria-hidden="true">↗</span></a>
+      <a class="back" href={archiveEvent === null ? resultsHref : '/operator?archive=' + encodeURIComponent(archiveEvent)}>{archiveEvent === null ? 'Назад к результатам' : 'К мероприятию'}</a>
     </div>
     {#if details}
       <article class="film">
@@ -95,8 +104,10 @@
   .masthead { display:flex; align-items:center; justify-content:space-between; gap:20px; margin-bottom:clamp(18px,3vh,32px) }
   .wordmark { display:inline-flex; align-items:center; gap:12px; font-size:18px; font-weight:800; letter-spacing:.23em }
   a { color:#ead6e6; text-underline-offset:.25em }
-  .masthead a { text-decoration:none; font-size:14px; padding:8px 0 }
-  .masthead a:hover { color:#fff; text-decoration:underline }
+  .back { display:inline-grid; place-items:center; min-height:48px; padding:10px clamp(12px,2vw,24px);
+    border:1px solid #f5a4df; border-radius:12px; background:#f5a4df; color:#231122;
+    font-size:clamp(14px,1.7vw,18px); font-weight:750; text-align:center; text-decoration:none }
+  .back:hover { background:#ffcfed }
   a:focus-visible, video:focus-visible, .details-toggle:focus-visible { outline:2px solid #f5a4df; outline-offset:3px }
   .film { margin:0; padding:clamp(6px,1vw,12px); border-radius:24px; border:1px solid transparent;
     background:linear-gradient(135deg,#321e32,#1c1521 58%,#321e30) padding-box,

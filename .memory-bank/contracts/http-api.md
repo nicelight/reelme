@@ -218,8 +218,8 @@ StartReceipt и CaptureStatus содержат `story: {slotId, description, thu
 | GET /display/:id/video | Оператор/администратор | Исходный MP4 сегодняшней готовой истории, inline с поддержкой Range. Доступен для активного снимка после истечения срока по email. Ручное скрытие закрывает этот маршрут |
 | GET /display/:id/video-details | Оператор/администратор | В том же окне доступа, что и видео. `{number, model, prompt, comment?, testVideo, costUsd?}`. Комментарий слота и промпт берутся из snapshot сессии. Для видео без промпта и эмуляций `prompt` равен `null` |
 | POST /display/:id/hide | Оператор/администратор и разрешённый Origin | Идемпотентное скрытие готовой истории сегодняшнего мероприятия из показа, 204 |
-| GET /admin/display-settings | Администратор | `{pageDurationSeconds}` |
-| PUT /admin/display-settings | Администратор + разрешённый Origin | Строго `{pageDurationSeconds: 10\|20\|30\|40\|50\|60}` → сохранённое значение |
+| GET /admin/display-settings | Администратор | `{pageDurationSeconds}`, поле совместимости |
+| PUT /admin/display-settings | Администратор + разрешённый Origin | Строго `{pageDurationSeconds: 10\|20\|30\|40\|50\|60}` → сохранённое значение для совместимости |
 | GET /events/current | Оператор/администратор | Название и ключ открытого сегодня мероприятия либо `event: null` |
 | POST /events/:key/finish | Оператор/администратор и разрешённый Origin | Завершает указанное мероприятие сегодня. Повтор возвращает 204, при смене дня — 409 |
 | GET /events, /events/:key | Оператор/администратор | Прошедшие мероприятия: date, name, participantRange (nullable), location; размеры списка и сессии галереи |

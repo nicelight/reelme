@@ -1,142 +1,184 @@
-import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ResultsQueue, perimeter, hatchTiming } from '../src/client/cloud/results/state.js';
-const ids = (count: number) => Array.from({ length: count }, (_, index) => String(index + 1));
-function finish(queue: ResultsQueue) { const at = queue.hatch!.started + hatchTiming.done; queue.advance(at); return at; }
+import test from 'node:test';
+import { ResultsQueue, hatchTiming } from '../src/client/cloud/results/state.js';
 
-test('initial fill: centre hold, ordered perimeter, hatch is not circular display, ninth starts timer', () => {
-  const queue = new ResultsQueue(); queue.bootstrap([], 0); queue.duration = 20000; queue.sync(ids(11), 0);
-  assert.equal(queue.cells[4], '1'); assert.equal(queue.pageDue, null);
-  let at = finish(queue);
-  assert.equal(queue.circular[0], '1'); assert.equal(queue.phase, 'result');
-  for (let n = 1; n < 9; n++) {
-    queue.advance(at + 1999); assert.equal(queue.cells[4], String(n)); assert.equal(queue.movingUntil, null);
-    queue.advance(at + 2000); assert.equal(queue.movingUntil, at + 2280);
-    queue.advance(at + 2280); assert.equal(queue.cells[perimeter[n - 1]], String(n)); assert.equal(queue.cells[4], String(n + 1));
-    at = finish(queue);
-  }
-  assert.equal(new Set(queue.cells).size, 9); assert.equal(queue.paged, true); assert.equal(queue.pageDue, at + 20000);
-  assert.deepEqual(queue.circular, ['9','1','2','3','4','5','6','7','8']);
-  assert.deepEqual(queue.pending, ['10','11']);
+const range = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => {
+  const number = from + i;
+  return { id: String(number), number };
 });
+const ids = (from: number, to: number) => range(from, to).map(item => item.id).reverse();
+const cards = (queue: ResultsQueue) => queue.cells.filter(Boolean);
+const sync = (queue: ResultsQueue, results: ReturnType<typeof range>, now: number, animate = true, initial = new Set<string>()) =>
+  queue.sync(results, now, animate, initial, new Set(results.map(item => item.id)));
 
-test('paged FIFO and circular queue: one hatch per page, newly hatched first ordinary next page', () => {
-  const queue = new ResultsQueue(); queue.bootstrap(ids(9), 0); queue.sync(ids(11), 100);
-  assert.equal(queue.hatch, null); assert.equal(queue.pageDue, 10000);
-  queue.advance(10000); queue.advance(10280);
-  assert.equal(queue.cells[4], '10'); assert.equal(queue.pageDue, 20280);
-  assert.equal(new Set(queue.cells).size, 9); finish(queue);
-  assert.equal(queue.circular[0], '10'); assert.deepEqual(queue.pending, ['11']);
-  queue.sync(ids(12), 17000); assert.equal(queue.cells[4], '10');
-  queue.advance(20280); queue.advance(20560);
-  assert.equal(queue.cells[4], '11'); assert.ok(queue.cells.includes('10'));
-  assert.deepEqual(queue.pending, ['12']);
-});
-
-test('manual paging uses one normal transition and lets the active hatch finish', () => {
+test('bootstraps the newest page in descending number order with bounded navigation and no rotation', () => {
   const queue = new ResultsQueue();
-  queue.bootstrap(ids(8), 0);
-  const partial = [...queue.cells];
-  queue.nextPage(100);
-  assert.equal(queue.pageDue, null);
-  assert.deepEqual(queue.cells, partial);
-
-  queue.bootstrap(ids(9), 0);
-  queue.sync(ids(11), 100);
-  queue.nextPage(800);
-  const boundary = queue.leavingUntil!;
-  assert.ok(boundary > 800 && boundary < 1500);
-  queue.nextPage(810);
-  assert.equal(queue.leavingUntil, boundary);
-  queue.advance(boundary);
-  assert.equal(queue.hatch?.id, '10');
-  assert.equal(queue.pageDue, boundary + queue.duration);
-  queue.nextPage(boundary + 1000);
-  assert.equal(queue.hatch?.id, '10');
-  assert.equal(queue.leavingUntil, null);
-  finish(queue);
-  assert.ok(queue.hatched.has('10'));
-  assert.ok(queue.leavingUntil !== null);
-  queue.advance(queue.leavingUntil!);
-  assert.equal(queue.hatch?.id, '11');
+  queue.bootstrap(range(1, 20).reverse(), []);
+  assert.deepEqual(cards(queue), ['20', '19']);
+  assert.equal(queue.phase, 'result');
+  assert.equal(queue.pageCount, 3);
+  assert.equal(queue.nextWake(0), null);
+  queue.advance(60_000);
+  queue.turn(1, 60_000);
+  assert.deepEqual(cards(queue), ['20', '19']);
+  queue.turn(-1, 60_000);
+  queue.turn(-1, 60_001);
+  assert.deepEqual(cards(queue), ids(10, 18));
+  queue.advance(60_700);
+  queue.turn(-1, 60_700);
+  queue.advance(61_400);
+  queue.turn(-1, 61_400);
+  assert.deepEqual(cards(queue), ids(1, 9));
+  assert.equal(queue.hasPrevious, false);
 });
 
-test('expiry prunes future eligibility but keeps the complete current snapshot till page boundary', () => {
-  const queue = new ResultsQueue(); queue.bootstrap(ids(9), 0);
-  const original = [...queue.cells]; queue.sync(['7','8','9'], 5000);
-  assert.deepEqual(queue.cells, original); assert.deepEqual(queue.circular, ['7','8','9']);
-  queue.advance(10000); queue.advance(10280);
-  assert.deepEqual(queue.cells.filter(Boolean), ['7','8','9']);
-  assert.equal(queue.cells.filter(Boolean).length, new Set(queue.cells.filter(Boolean)).size);
-  queue.sync([], 11000); queue.advance(20280); queue.advance(20560);
-  assert.equal(queue.cells.filter(Boolean).length, 0); assert.equal(queue.paged, false);
-  queue.sync(['10'], 22000); assert.equal(queue.cells[4], '10'); assert.equal(queue.phase, 'egg');
+test('an egg shifts cards in row order and hatches in its reserved cell', () => {
+  const queue = new ResultsQueue();
+  queue.bootstrap(range(1, 7), []);
+  sync(queue, range(1, 8), 0);
+  assert.deepEqual(cards(queue), ids(1, 8));
+  assert.equal(queue.hatchId, '8');
+  assert.equal(queue.phase, 'egg');
+  queue.advance(hatchTiming.reveal);
+  assert.equal(queue.phase, 'reveal');
+  queue.advance(hatchTiming.done);
+  assert.equal(queue.hatchId, null);
+  assert.deepEqual(cards(queue), ids(1, 8));
 });
 
-test('an expired hatching card remains on the page, but cannot reenter the circular queue', () => {
-  const queue = new ResultsQueue(); queue.bootstrap(ids(9), 0); queue.sync(ids(10), 100);
-  queue.advance(10000); queue.advance(10280); queue.sync(ids(9), 11000); finish(queue);
-  assert.equal(queue.cells[4], '10'); assert.ok(!queue.circular.includes('10'));
+test('a full freshest page opens a new one on the next egg and keeps the earlier page intact', () => {
+  const queue = new ResultsQueue();
+  queue.bootstrap(range(1, 9), []);
+  sync(queue, range(1, 11), 0);
+  assert.equal(queue.page, 1);
+  assert.equal(queue.hatchId, '10');
+  assert.deepEqual(cards(queue), ['10']);
+  queue.advance(hatchTiming.done);
+  assert.deepEqual(cards(queue), ['11', '10']);
+  assert.equal(queue.hatchId, '11');
+  queue.turn(-1, hatchTiming.done);
+  assert.deepEqual(cards(queue), ids(1, 9));
+  assert.equal(queue.phase, 'result');
 });
 
-test('manual hiding removes the result from a fixed page and cancels an active centre hatch', () => {
-  const queue = new ResultsQueue(); queue.bootstrap(ids(9), 0);
-  const before = [...queue.cells];
-  queue.hide('1');
-  assert.deepEqual(queue.cells, before.map(id => id === '1' ? null : id));
-  assert.ok(!queue.circular.includes('1'));
-  assert.equal(queue.pageDue, 10000);
-
-  const pending = new ResultsQueue(); pending.bootstrap([], 0); pending.sync(['A', 'B', 'C'], 0);
-  pending.hide('A'); pending.hide('B'); pending.advance(10);
-  assert.equal(pending.hatch?.id, 'C');
-  finish(pending);
-  assert.deepEqual(pending.circular, ['C']);
-  pending.hide('C');
-  assert.equal(pending.cells.filter(Boolean).length, 0);
-  assert.equal(pending.nextWake(6000), null);
+test('arrivals can open a fresh page in the background, then reload preserves membership and selection', () => {
+  const queue = new ResultsQueue();
+  const ready = range(1, 19).filter(item => item.number !== 5);
+  queue.bootstrap(ready.slice(0, -1), []);
+  queue.turn(-1, 0);
+  const old = cards(queue);
+  sync(queue, [...ready, ...range(20, 20)], 1000);
+  queue.advance(1000 + hatchTiming.done);
+  assert.equal(queue.pageCount, 3);
+  assert.deepEqual(cards(queue), old);
+  const reloaded = new ResultsQueue();
+  reloaded.bootstrap([...ready, ...range(20, 20)], queue.pages, queue.page);
+  assert.deepEqual(cards(reloaded), old);
+  reloaded.turn(1, 0);
+  assert.deepEqual(cards(reloaded), ids(11, 19));
+  reloaded.advance(700);
+  reloaded.turn(1, 700);
+  assert.deepEqual(cards(reloaded), ['20']);
+  assert.equal(reloaded.phase, 'result');
 });
 
-test('changing duration applies at the next page and sparse arrival waits only remaining centre hold', () => {
-  const queue = new ResultsQueue(); queue.bootstrap([], 0); queue.sync(['1'], 0); const at = finish(queue);
-  queue.advance(at + 9000); assert.equal(queue.pageDue, null);
-  queue.sync(['1','2'], at + 10000); assert.equal(queue.movingUntil, at + 10280);
-  const full = new ResultsQueue(); full.bootstrap(ids(9), 0); full.duration = 60000;
-  assert.equal(full.pageDue, 10000); full.advance(10000); full.advance(10280); assert.equal(full.pageDue, 70280);
+test('expiry retains the selected snapshot until leaving, and manual hide removes an active egg', () => {
+  const queue = new ResultsQueue();
+  queue.bootstrap(range(1, 10), []);
+  queue.turn(-1, 0);
+  sync(queue, range(2, 11), 700);
+  assert.deepEqual(cards(queue), ids(1, 9));
+  queue.turn(1, 700);
+  assert.equal(queue.hatchId, '11');
+  queue.hide('11');
+  assert.equal(queue.hatchId, null);
+  queue.advance(1400);
+  queue.turn(-1, 1400);
+  assert.deepEqual(cards(queue), ids(2, 9));
 });
 
-test('snapshot bootstrap avoids replay; hidden updates preserve deadlines and reduced motion has no shake', () => {
-  const queue = new ResultsQueue(); queue.bootstrap(ids(8), 0); assert.equal(queue.hatch, null);
-  queue.sync(ids(9), 100, false); assert.equal(queue.movingUntil, null);
-  queue.advance(100); queue.advance(380); queue.reduced = true;
-  queue.advance(1780); assert.equal(queue.phase, 'reveal'); queue.advance(2230); assert.equal(queue.phase, 'result');
-  const due = queue.pageDue!; queue.shiftTime(1000); assert.equal(queue.pageDue, due + 1000);
+test('a late opening-snapshot decode is ordinary and waits for the active hatch', () => {
+  const queue = new ResultsQueue();
+  queue.reduced = true;
+  queue.bootstrap(range(2, 3), []);
+  sync(queue, range(2, 4), 100);
+  sync(queue, range(1, 4), 200, false, new Set(['1', '2', '3']));
+  queue.shiftTime(500);
+  queue.advance(2000);
+  assert.equal(queue.phase, 'reveal');
+  assert.deepEqual(cards(queue), ids(2, 4));
+  queue.advance(2450);
+  assert.deepEqual(cards(queue), ids(1, 4));
+  assert.equal(queue.phase, 'result');
 });
 
-test('a delayed opening-snapshot card joins ordinary results without hatching or disturbing a full page', () => {
-  const initial = new Set(['old', 'late']);
-  const sparse = new ResultsQueue(); sparse.bootstrap(['old'], 0);
-  sparse.sync(['old', 'late', 'new'], 10, true, initial);
-  assert.equal(sparse.hatched.has('late'), true);
-  assert.deepEqual(sparse.pending, ['new']);
-  assert.equal(sparse.cells.includes('late'), true);
-  const full = new ResultsQueue(); full.bootstrap(ids(9), 0);
-  const before = [...full.cells]; full.sync([...ids(9), 'late'], 10, true, new Set(['late']));
-  assert.deepEqual(full.cells, before); assert.equal(full.hatch, null);
-  assert.equal(full.circular.includes('late'), true); assert.deepEqual(full.pending, []);
+test('a late smaller number hatches on the fresh page and crosses the boundary without changing selection', () => {
+  const queue = new ResultsQueue();
+  const ready = range(1, 12).filter(item => item.number !== 5);
+  queue.bootstrap(ready, []);
+  sync(queue, range(1, 12), 0);
+  assert.equal(queue.hatchId, '5');
+  assert.deepEqual(cards(queue), ['5', '12', '11']);
+
+  queue.turn(-1, 0);
+  assert.deepEqual(cards(queue), ids(1, 10).filter(id => id !== '5'));
+  const pageVersion = queue.pageVersion;
+  queue.advance(hatchTiming.done);
+  assert.equal(queue.page, 0);
+  assert.equal(queue.pageVersion, pageVersion);
+  assert.deepEqual(cards(queue), ids(1, 9));
+  queue.turn(1, hatchTiming.done);
+  assert.deepEqual(cards(queue), ids(10, 12));
 });
 
-test('a late ordinary card cannot occupy the destination of an active centre move', () => {
-  for (const count of [7, 8]) {
-    const queue = new ResultsQueue(); queue.bootstrap(ids(count), 0);
-    queue.sync([...ids(count), 'new'], 100);
-    assert.equal(queue.movingUntil, 380);
-    queue.sync([...ids(count), 'new', 'late'], 200, true, new Set(['late']));
-    assert.equal(queue.paged, false); assert.equal(queue.cells.includes('late'), false);
-    queue.advance(380); assert.equal(queue.movingUntil, null); assert.equal(queue.hatch?.id, 'new');
-    finish(queue);
-    assert.equal(queue.paged, true); assert.equal(queue.movingUntil, null);
-    assert.equal(queue.cells.includes('late'), count === 7);
-    assert.equal(queue.circular.includes('late'), true);
-  }
+test('reloading during a late hatch normalizes saved membership and restores the selected page', () => {
+  const queue = new ResultsQueue();
+  queue.bootstrap(range(1, 12).filter(item => item.number !== 5), []);
+  sync(queue, range(1, 12), 0);
+  const reloaded = new ResultsQueue();
+  reloaded.bootstrap(range(1, 12), queue.pages, queue.page);
+  assert.equal(reloaded.page, 1);
+  assert.equal(reloaded.phase, 'result');
+  assert.deepEqual(cards(reloaded), ids(10, 12));
+  reloaded.turn(-1, 0);
+  assert.deepEqual(cards(reloaded), ids(1, 9));
+});
+
+test('a late bootstrap decode crosses the page boundary without hatching or navigating', () => {
+  const queue = new ResultsQueue();
+  const ready = range(1, 12).filter(item => item.number !== 5);
+  queue.bootstrap(ready, []);
+  assert.deepEqual(cards(queue), ['12', '11']);
+  sync(queue, range(1, 12), 0, true, new Set(['5']));
+  assert.equal(queue.page, 1);
+  assert.equal(queue.pageVersion, 0);
+  assert.equal(queue.phase, 'result');
+  assert.deepEqual(cards(queue), ids(10, 12));
+  queue.turn(-1, 0);
+  assert.deepEqual(cards(queue), ids(1, 9));
+});
+
+test('bootstrap sorts saved pages even when a saved result has not decoded yet', () => {
+  const queue = new ResultsQueue();
+  const ready = range(1, 12);
+  const saved = [ids(1, 10).filter(id => id !== '5'), ['5', '12', '11']];
+  queue.bootstrap(ready.filter(item => item.number !== 10), saved, 1, ready);
+  assert.deepEqual(cards(queue), ['12', '11']);
+  sync(queue, ready, 0, true, new Set(ready.map(item => item.id)));
+  assert.deepEqual(cards(queue), ids(10, 12));
+  assert.equal(queue.phase, 'result');
+  queue.turn(-1, 0);
+  assert.deepEqual(cards(queue), ids(1, 9));
+});
+
+test('a late opening-snapshot card beyond capacity does not turn the page without an egg', () => {
+  const queue = new ResultsQueue();
+  queue.bootstrap(range(1, 9), []);
+  sync(queue, range(1, 10), 0, true, new Set(['10']));
+  assert.equal(queue.page, 0);
+  assert.equal(queue.pageCount, 2);
+  assert.deepEqual(cards(queue), ids(1, 9));
+  queue.turn(1, 0);
+  assert.deepEqual(cards(queue), ['10']);
+  assert.equal(queue.hatchId, null);
 });

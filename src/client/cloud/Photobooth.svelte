@@ -3,7 +3,8 @@
    * server's origin; never embeds credentials or changes installation settings. */
   import cameraPage from '../../../WebServer/reelme.html?raw';
   const localPage = 'http://localhost:5513/reelme.html';
-  const download = `data:text/html;charset=utf-8,${encodeURIComponent(cameraPage.replace('https://reelme.natureonzoom.win/capture-loader.js', new URL('/capture-loader.js', location.origin).href))}`;
+  const loader = new URL('/capture-loader.js', location.origin).href;
+  const download = `data:text/html;charset=utf-8,${encodeURIComponent(cameraPage.replace(/src="https:\/\/[^/"]+\/capture-loader\.js"/, `src="${loader}"`))}`;
 </script>
 
 <main class="photobooth">

@@ -48,7 +48,9 @@ export async function createApp(config: Config, options: { now?: () => number; l
     return reply.code(status).send({ code: status >= 500 ? 'INTERNAL' : error.code ?? 'BAD_REQUEST', message: status >= 500 ? 'Ошибка сервера' : error.message });
   });
   await app.register(cookie);
-  await app.register(cors, { origin: [config.origin, 'http://localhost:5513'], credentials: false, methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'], allowedHeaders: ['Content-Type', 'Authorization'], strictPreflight: true });
+  const corsOrigins = [config.origin, 'http://localhost:5513'];
+  if (config.legacyOrigin) corsOrigins.push(config.legacyOrigin);
+  await app.register(cors, { origin: corsOrigins, credentials: false, methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'], allowedHeaders: ['Content-Type', 'Authorization'], strictPreflight: true });
   await app.register(multipart);
   await app.register(rateLimit, { global: false });
   const access = await createAccess(app, db, config, options.now ?? Date.now);
