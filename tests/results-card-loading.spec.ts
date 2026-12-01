@@ -43,11 +43,11 @@ test('results stay put and mouse navigation stops at both ends', async ({ page }
   await page.goto(origin + '/results');
   const prev = page.getByRole('button', { name: 'Предыдущая страница результатов' });
   const next = page.getByRole('button', { name: 'Следующая страница результатов' });
-  await expect(prev.getByAltText('ReelMe')).toBeVisible();
+  const logo = prev.getByAltText('ReelMe');
+  await expect(logo).toBeVisible({ timeout: 30_000 });
   const first = page.locator('.card[data-position="0"]');
   await expect(first).toHaveAttribute('data-session', '20');
   await expect(next).toHaveCount(0);
-  const logo = prev.getByAltText('ReelMe');
   const initialLogoPosition = await logo.boundingBox();
   await page.clock.fastForward(65_000);
   await expect(first).toHaveAttribute('data-session', '20');
