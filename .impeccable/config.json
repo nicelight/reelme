@@ -11,6 +11,15 @@
         ],
         "createdAt": "2026-11-17T09:32:17.990Z",
         "reason": "Agent review: line 305 styles semantic Recast guidance and reference-change status paragraphs (role=status), not a decorative card accent; preserve the existing form notice affordance."
+      },
+      {
+        "rule": "design-system-font",
+        "value": "aptos",
+        "files": [
+          "src/client/cloud/style.css"
+        ],
+        "createdAt": "2026-12-01T23:25:23.397Z",
+        "reason": "Agent review: shared staff stylesheet supplies the existing platform font stack. The surfaces specified in DESIGN.md supply their own local Manrope, including the admin-shell override in admin.css."
       }
     ]
   }
