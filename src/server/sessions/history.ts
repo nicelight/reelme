@@ -31,8 +31,8 @@ function writer(db: DB) {
   const bump = db.prepare('UPDATE session_history SET last_at=?,repeats=repeats+1 WHERE id=?');
   // Retain the first observations and the latest window; preserve a visible gap marker.
   // Preserve individual submit attempts and receipts while trimming repetitive observations.
-  const overflow = db.prepare("SELECT id FROM session_history WHERE session_id=? AND bucket=? AND step<>'fal.submit' ORDER BY id LIMIT 1 OFFSET 192");
-  const oldest = db.prepare("SELECT id FROM session_history WHERE session_id=? AND bucket=? AND step<>'fal.submit' AND event<>'history_truncated' ORDER BY id LIMIT 1 OFFSET 32");
+  const overflow = db.prepare("SELECT id FROM session_history WHERE session_id=? AND bucket=? AND step NOT IN ('fal.submit','video.duration') ORDER BY id LIMIT 1 OFFSET 192");
+  const oldest = db.prepare("SELECT id FROM session_history WHERE session_id=? AND bucket=? AND step NOT IN ('fal.submit','video.duration') AND event<>'history_truncated' ORDER BY id LIMIT 1 OFFSET 32");
   const trim = db.prepare('DELETE FROM session_history WHERE id=?');
   const markGap = db.prepare("UPDATE session_history SET source='server',step='history',event='history_truncated',outcome='unknown',detail='{}',report_key=NULL WHERE id=?");
   const omitted = db.prepare("SELECT id FROM session_history WHERE session_id=? AND bucket=? AND event='history_truncated'");
@@ -76,4 +76,12 @@ export function nextSubmitAttempt(db: DB, id: string): number | undefined {
     const row = db.prepare("SELECT MAX(json_extract(detail,'$.attempt')) AS attempt FROM session_history WHERE session_id=? AND step='fal.submit'").get(id) as {attempt:number|null};
     return (row.attempt ?? 0) + 1;
   } catch { warn(); return undefined; }
+}
+
+
+/** Measure the provider clip on the same 30 fps timeline as composition. */
+export function recordDurationMismatch(db: DB, sessionId: string, expectedFrames: number, actualFrames: number, now?: () => number) {
+  if (!(expectedFrames > 0 && actualFrames > 0) || expectedFrames === actualFrames) return;
+  recordHistory(db, sessionId, 'worker', 'video.duration', 'duration_mismatch', 'succeeded',
+    { expectedFrames, actualFrames }, now, 'ai-duration-mismatch');
 }

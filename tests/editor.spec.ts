@@ -19,7 +19,7 @@ async function login(page: Page, origin: string, password: string, role = 'admin
   if (role === 'admin') await expect(page.getByRole('heading', { name: 'Сюжеты', exact: false })).toBeVisible();
   else { await page.getByRole('link', { name: 'Перейти к рабочему экрану' }).click(); await expect(page.getByRole('region', { name: 'Экран результатов ReelMe' })).toBeVisible(); }
 }
-async function setup(page: Page, mode: 'P2V' | 'V2V', model: string, people: string, count: string) {
+async function setup(page: Page, mode: 'P2V' | 'V2V' | 'multiV2V', model: string, people: string, count: string) {
   await page.getByLabel('Режим', { exact: true }).selectOption(mode);
   await page.getByLabel('Модель', { exact: true }).selectOption(model);
   await page.getByLabel('Участники', { exact: true }).selectOption(people);
@@ -50,9 +50,9 @@ async function chooseFile(page: Page, button: string, file: string) {
   await page.getByRole('button', { name: button, exact: true }).click();
   await (await chooser).setFiles(file);
 }
-async function save(page: Page) {
+async function save(page: Page, timeout = 5000) {
   await page.getByRole('button', { name: 'Сохранить сюжет', exact: true }).click();
-  await expect(page.getByText('Сюжет сохранён.', { exact: true })).toBeVisible();
+  await expect(page.getByText('Сюжет сохранён.', { exact: true })).toBeVisible({ timeout });
 }
 
 test('Wan 3.0 saves a 14-second template and a positional edit prompt', async ({ page, app }) => {
@@ -591,4 +591,51 @@ test('CDN progress locks the workspace across reload, shows errors, and card del
   await page.reload();
   await expect(page.getByRole('heading', { name: 'Первый сюжет' })).toBeVisible();
   await expect(dialog).toBeHidden();
+});
+
+test('multiV2V keeps its clips, watermark and music settings after reopening', async ({ page, app }) => {
+  await login(page, app.origin, app.password);
+  await setup(page, 'multiV2V', 'kling/v4/video-to-video/edit', '1', '2');
+  await lock(page);
+  await upload(page, 'Изображение сюжета', app.image);
+  await page.getByLabel('Описание', { exact: true }).fill('Ролик с монтажом');
+  const clip = join(app.dataDir, 'part.mp4');
+  const music = join(app.dataDir, 'music.wav');
+  execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'color=s=1280x720:d=3:r=24', '-c:v', 'libx264', clip]);
+  execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'sine=duration=1', music]);
+  const wrongShape = join(app.dataDir, 'wrong-shape.mp4');
+  execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'color=s=320x240:d=1:r=24', '-c:v', 'libx264', wrongShape]);
+  await upload(page, 'Вступление', wrongShape);
+  await chooseFile(page, 'Добавить основной фрагмент', clip);
+  await expect(page.getByLabel('Исходный ролик сюжета')).toBeVisible();
+  await upload(page, 'Завершение', clip);
+  await upload(page, 'Водяной знак', app.image);
+  await page.getByLabel('Угол', { exact: true }).selectOption('top-left');
+  await page.getByLabel('Высота знака, % от высоты видео').fill('12.5');
+  await page.getByLabel('Отступ от краёв, px').fill('28');
+  await page.getByLabel('Непрозрачность, %').fill('73');
+  await page.getByLabel('Фоновая музыка', { exact: true }).setInputFiles({
+    name: 'broken.wav', mimeType: 'audio/wav', buffer: Buffer.from('broken'),
+  });
+  await expect(page.locator('.editor-footer').getByRole('alert')).toContainText('Фоновая музыка');
+  await upload(page, 'Фоновая музыка', music);
+  await page.getByLabel('Вступление, %').fill('15');
+  await page.getByLabel('Основной фрагмент, %').fill('0');
+  await page.getByLabel('Завершение, %').fill('90');
+  await page.getByRole('button', { name: 'Сохранить сюжет', exact: true }).click();
+  await expect(page.locator('.editor-footer').getByRole('alert')).toContainText(/пропорци|соотношени/i);
+  await page.getByLabel('Заменить: Вступление', { exact: true }).setInputFiles(clip);
+  await save(page, 30_000);
+  await page.reload();
+  await page.locator('.slot-open').click();
+  await expect(page.getByLabel('Режим', { exact: true })).toHaveValue('multiV2V');
+  await expect(page.locator('.materials video')).toHaveCount(3);
+  await expect(page.locator('.materials audio')).toHaveCount(1);
+  await expect(page.getByLabel('Угол', { exact: true })).toHaveValue('top-left');
+  await expect(page.getByLabel('Высота знака, % от высоты видео')).toHaveValue('12.5');
+  await expect(page.getByLabel('Отступ от краёв, px')).toHaveValue('28');
+  await expect(page.getByLabel('Непрозрачность, %')).toHaveValue('73');
+  await expect(page.getByLabel('Вступление, %')).toHaveValue('15');
+  await expect(page.getByLabel('Основной фрагмент, %')).toHaveValue('0');
+  await expect(page.getByLabel('Завершение, %')).toHaveValue('90');
 });

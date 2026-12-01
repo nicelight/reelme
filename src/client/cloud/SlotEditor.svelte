@@ -6,7 +6,7 @@
    * saved versions from this slot. Test status/result remains mounted across
    * resets. Source: docs/slot-setup/matrix.md. */
   import { onMount, onDestroy } from 'svelte';
-  import { models, modelName, retiredKlingEditIds, recastId, wanEditId, promptProblem, slotSchema, MAX_VIDEO_UPLOAD_MB, MAX_VIDEO_UPLOAD_BYTES, videoUploadLimitMessage, type Media, type Mode, type SlotInput, type SlotPromptVersion } from '../../shared/scenarios';
+  import { isVideoMode, providerMode, defaultComposition, models, modelName, retiredKlingEditIds, recastId, wanEditId, promptProblem, slotSchema, MAX_VIDEO_UPLOAD_MB, MAX_VIDEO_UPLOAD_BYTES, videoUploadLimitMessage, type Media, type Mode, type SlotInput, type SlotPromptVersion } from '../../shared/scenarios';
   import { slotSetupMatrix, selectSlotPrompt } from '../../shared/slot-prompt-selection';
   import { allocatePhotoBudget, buildPosePlan, defaultSlotSetup, getSlotSetup, type Orientation } from '../../shared/slot-setup';
   import type { Pose } from '../../shared/capture';
@@ -14,6 +14,7 @@
   import FileButton from './FileButton.svelte';
   import MediaField from './MediaField.svelte';
   import { reportEditorIssues } from './editor-feedback';
+  import CompositionFields from './CompositionFields.svelte';
   import SlotTest from './SlotTest.svelte';
   import { api, mediaUrl } from './api';
 
@@ -101,6 +102,7 @@
   function cancelPrompt() { requestRevision++; controller?.abort(); controller = undefined; promptLoading = false; }
   function resetLower() {
     sourceError = '';
+    draft.composition = draft.mode === 'multiV2V' ? defaultComposition() : undefined;
     cancelPrompt(); draft.referenceIds = []; draft.demoId = undefined; draft.prompt = '';
     draft.simulateGeneration = false; draft.simulationOutput = undefined; draft.testPhotoIds = undefined; draft.testPhotoId = undefined;
     // The fixed V2V source survives unlocking. Its compatibility is checked on save.
@@ -108,9 +110,9 @@
   }
   function unlock() { locked = false; testsOpen = false; resetLower(); }
   function changeMode(mode: Mode) {
-    resetLower(); draft.mode = mode; draft.duration = undefined;
+    draft.mode = mode; resetLower(); draft.duration = undefined;
     draft.videoId = undefined; videoMedia = undefined;
-    draft.model = models.find(item => item.mode === mode)!.id;
+    draft.model = models.find(item => item.mode === providerMode(mode))!.id;
     modelChosen = false;
     // Retain selected people/count for reconciliation when the new model is chosen.
   }
@@ -258,8 +260,8 @@
 <section class="form-section" aria-label="Настройки генерации">
   <div class="section-heading"><span>02</span><h3>Настройки генерации</h3></div>
   <fieldset disabled={locked} aria-label="Выбор модели и съёмки">
-    <label for="mode">Режим</label><select id="mode" value={draft.mode} onchange={event => changeMode(event.currentTarget.value as Mode)}><option value="V2V">Video2Video — на основе видео</option><option value="P2V">Photo2Video — на основе фото</option></select>
-    <label for="model">Модель</label><select id="model" value={modelChosen ? draft.model : ''} onchange={event => changeModel(event.currentTarget.value)}><option value="" disabled>Выберите модель</option>{#each models.filter(item => item.mode === draft.mode) as model}<option value={model.id}>{model.name}</option>{/each}</select>
+    <label for="mode">Режим</label><select id="mode" value={draft.mode} onchange={event => changeMode(event.currentTarget.value as Mode)}><option value="V2V">Video2Video — на основе видео</option><option value="multiV2V">multiV2V — монтаж из фрагментов</option><option value="P2V">Photo2Video — на основе фото</option></select>
+    <label for="model">Модель</label><select id="model" value={modelChosen ? draft.model : ''} onchange={event => changeModel(event.currentTarget.value)}><option value="" disabled>Выберите модель</option>{#each models.filter(item => item.mode === providerMode(draft.mode)) as model}<option value={model.id}>{model.name}</option>{/each}</select>
     {#if retiredKlingEditIds.includes(draft.model)}<p class="hint">{modelName(draft.model)} снята с выбора. Выберите другую модель для этого сюжета.</p>{/if}
     {#if modelChosen}
       <div class="capacity-note" aria-label="Возможности модели">
@@ -270,7 +272,7 @@
           {#if maxElements}<p>Elements: {maxElements > 3 ? `доступно 3 (max ${maxElements})` : `до ${maxElements}`}. В этой съёмке — до двух индивидуальных персонажей.</p>{:else}<p>Elements не используются. Лимит файлов не определяет число людей в группе.</p>{/if}
           {#if capabilities.combinedReferenceLimit}<p>Elements и обычные изображения вместе: не более {capabilities.combinedReferenceLimit}.</p>{/if}
           {#if capabilities.photosPerElement}<p>На один Element: {capabilities.photosPerElement.min}–{capabilities.photosPerElement.max} разных фото одного человека.</p>{/if}
-          {#if capabilities.assetLimit}<p>Общий бюджет: Elements + обычные изображения{draft.mode === 'V2V' ? ' + 1 исходный ролик' : ''} ≤ {capabilities.assetLimit}. Ракурсы внутри Element отдельно не вычитаются.</p>{/if}
+          {#if capabilities.assetLimit}<p>Общий бюджет: Elements + обычные изображения{isVideoMode(draft.mode) ? ' + 1 исходный ролик' : ''} ≤ {capabilities.assetLimit}. Ракурсы внутри Element отдельно не вычитаются.</p>{/if}
         {/if}
       </div>
       <label for="participants">Участники</label><select id="participants" value={peopleChosen ? String(draft.participants) : ''} onchange={event => changePeople(event.currentTarget.value)}><option value="" disabled>Выберите участников</option>{#each [1, 2, 'group'] as people}<option value={String(people)} disabled={!matrixModel.captureVariants.some(item => item.participants === people)}>{people === 'group' ? '3+ — группа' : `${people} ${people === 1 ? 'человек' : 'человека'}`}{people === 'group' && matrixModel.referenceStrategy === 'recast' ? ' — недоступно для Recast' : ''}</option>{/each}</select>
@@ -306,16 +308,23 @@
   {#if setupError}<p class="error">{setupError}</p>{/if}
   {#if locked}
     <div class="materials">
-      {#if draft.mode === 'V2V'}
-        <section aria-label="Референсное видео" class="reference-video">
-          <h4>Референсное видео</h4>
+      {#if draft.mode === 'multiV2V' && draft.composition}
+        <div><h4>Фрагменты для монтажа</h4>
+          <p class="hint">Загрузите MP4 с одинаковыми пропорциями{draft.aspectRatio ? ` (${draft.aspectRatio})` : ''}, в {draft.orientation === 'portrait' ? 'вертикальной' : 'горизонтальной'} ориентации. Разрешение и частота кадров могут различаться.</p>
+        </div>
+        <MediaField label="Вступление" kind="video" mp4Only optional id={draft.composition.introId} hint="Воспроизводится перед обработанным фрагментом." onUploaded={media => draft.composition!.introId = media.id} onRemove={() => draft.composition!.introId = undefined} {onError} {onBusy} />
+      {/if}
+      {#if isVideoMode(draft.mode)}
+        <section aria-label={draft.mode === 'multiV2V' ? 'Основной фрагмент' : 'Референсное видео'} class="reference-video">
+          <h4>{draft.mode === 'multiV2V' ? 'Основной фрагмент для AI' : 'Референсное видео'}</h4>
           <p class="hint" id="source-limits">{sourceLimits} · {draft.orientation === 'portrait' ? 'вертикальное' : 'горизонтальное'}</p>
-          <FileButton label={draft.videoId ? 'Заменить референсное видео' : 'Добавить референсное видео'} accept="video/mp4,.mp4" disabled={sourceLoading} describedBy="source-limits" onchange={uploadSource} />
+          {#if draft.mode === 'multiV2V'}<p class="hint">AI редактирует этот фрагмент по промпту и фотографиям. При монтаже его исходный звук смешивается со звуком результата AI.</p>{/if}
+          <FileButton label={draft.mode === 'multiV2V' ? draft.videoId ? 'Заменить основной фрагмент' : 'Добавить основной фрагмент' : draft.videoId ? 'Заменить референсное видео' : 'Добавить референсное видео'} accept="video/mp4,.mp4" disabled={sourceLoading} describedBy="source-limits" onchange={uploadSource} />
           {#if sourceLoading && !sourceFromFolder}<ServerUploadStatus />{/if}
           {#if draft.videoId}<video src={mediaUrl(draft.videoId)} aria-label="Исходный ролик сюжета" controls playsinline preload="metadata"><track kind="captions" /></video>{/if}
-          {#if draft.model === wanEditId && videoMedia?.duration}<p class="hint">Длительность результата: {Math.max(2, Math.round(videoMedia.duration))} с</p>{/if}
+          {#if draft.model === wanEditId && videoMedia?.duration}<p class="hint">{draft.mode === 'multiV2V' ? 'Длительность основного фрагмента' : 'Длительность результата'}: {Math.max(2, Math.round(videoMedia.duration))} с</p>{/if}
           {#if currentModel.editableVideoDuration}
-            <label for="output-duration">Длительность результата</label>
+            <label for="output-duration">{draft.mode === 'multiV2V' ? 'Длительность основного фрагмента' : 'Длительность результата'}</label>
             <select id="output-duration" value={draft.duration ?? ''} onchange={event => {
               const seconds = event.currentTarget.value;
               draft.duration = seconds ? Number(seconds) : undefined;
@@ -331,6 +340,9 @@
           {#if draft.model === recastId && draft.videoId}<label class="checkbox-label shot-confirmation"><input type="checkbox" bind:checked={draft.recastShotsConfirmed} />Подтверждаю: каждый непрерывный кадр длится не более 15 секунд</label>{/if}
         </section>
       {/if}
+      {#if draft.mode === 'multiV2V' && draft.composition}
+        <CompositionFields bind:composition={draft.composition} {onBusy} {onError} />
+      {/if}
       {#if variant && variant.additionalReferenceLimit > 0}
         <section aria-label="Референсные фото">
           <h4>Референсные фото</h4>
@@ -343,7 +355,7 @@
           </div>
         </section>
       {:else}<p class="hint">Дополнительные фото для этого набора не передаются.</p>{/if}
-      {#if draft.mode === 'V2V'}
+      {#if isVideoMode(draft.mode)}
         <section class="template-video" aria-label="Исходное видео слота">
           <h4>Исходное видео</h4>
           <p class="hint">ID сюжета: <code data-testid="draft-slot-id">{draftId}</code></p>

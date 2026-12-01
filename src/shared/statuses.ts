@@ -29,6 +29,7 @@ export interface HistoryDetail {
   providerStatus?: string; bytes?: number; mode?: string; profile?: string; operationId?: string;
   providerRequest?: { endpoint: string; input: Record<string, unknown> };
   providerReason?: string; providerField?: string;
+  expectedFrames?: number; actualFrames?: number;
 }
 
 export function statusPhotoPath(sessionId: string, photoNumber: number) {

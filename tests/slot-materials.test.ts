@@ -4,7 +4,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { mkdir, readFile, truncate, writeFile } from 'node:fs/promises';
+import { execFileSync } from 'node:child_process';
+import { defaultComposition } from '../src/shared/scenarios.js';
+import { mkdir, readdir, readFile, truncate, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fixture, imageBytes, videoBytes } from './helpers.js';
 import { openDatabase } from '../src/server/db.js';
@@ -12,7 +14,7 @@ import { readSession } from '../src/server/sessions/index.js';
 import { buildModelInput } from '../src/server/sessions/model-input.js';
 import { slotProviderUrl } from '../src/server/sessions/provider-media.js';
 import { createEventCleanup } from '../src/server/sessions/cleanup.js';
-import { materialIds } from '../src/server/scenarios/cleanup.js';
+import { materialIds, preparedIds } from '../src/server/scenarios/cleanup.js';
 import type { CaptureGuide } from '../src/shared/slot-setup.js';
 import type { StartReceipt } from '../src/shared/capture.js';
 const installation = { authorization: `Bearer ${'a'.repeat(43)}` };
@@ -173,4 +175,88 @@ test('five admin guides are pinned to sessions, protected from cleanup and absen
   const update = await f.app.inject({ method: 'PUT', url: `/api/admin/slots/${slotId}`, headers: admin, payload: { ...input, participants: 'group', photosPerParticipant: 2 } });
   assert.equal(update.statusCode, 200);
   const group = await start(); assert.deepEqual(group.posePlan.map(pose => [pose.guideNumber, pose.guideMediaId]), [[5, thumbnail.id], [5, thumbnail.id]]);
+});
+
+test('multiV2V validates actual clips and audio, and retains composition media for an active session', async t => {
+  const f = await fixture(); t.after(() => f.close());
+  const cookie = await f.login();
+  const headers = { cookie, origin: f.config.origin };
+  const id = randomUUID();
+  const thumbnail = await f.upload(cookie, await imageBytes());
+  const source = await f.importTemplate(cookie, await videoBytes(f.root, 5), id);
+  const clip = async (dimensions: string, format = 'mp4') => {
+    const path = join(f.root, `segment.${format}`);
+    execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', `color=s=${dimensions}:r=25`, '-t', '0.2', '-c:v', 'libx264', path]);
+    return f.upload(cookie, await readFile(path), 'video/mp4', 'clip.mp4');
+  };
+  const intro = await clip('160x120');
+  const musicPath = join(f.root, 'track.wav');
+  execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'sine=frequency=440', '-t', '0.2', musicPath]);
+  const music = await f.upload(cookie, await readFile(musicPath), 'audio/x-wav', 'music.wav');
+  assert.equal(music.kind, 'audio');
+  const composition = { ...defaultComposition(), introId: intro.id, musicId: music.id, watermarkId: thumbnail.id };
+  const input = { participants: 1, photosPerParticipant: 1, orientation: 'landscape', description: 'Монтаж', visible: true,
+    thumbnailId: thumbnail.id, model: recast, mode: 'multiV2V', resolution: '768P', videoId: source.id, recastShotsConfirmed: true, composition };
+  const save = (change = {}) => f.app.inject({ method: 'PUT', url: `/api/admin/slots/${id}`, headers, payload: { ...input, composition: { ...composition, ...change } } });
+  const created = await f.app.inject({ method: 'POST', url: '/api/admin/slots', headers, payload: { ...input, id } });
+  assert.equal(created.statusCode, 201, created.body);
+  const db = openDatabase(f.config.dataDir); t.after(() => db.close());
+  const manifest = () => JSON.parse(db.prepare('SELECT prepared FROM slots WHERE id=?').pluck().get(id) as string);
+  const initial = manifest();
+  assert.ok(initial.introId && initial.musicId && initial.watermarkId);
+  assert.equal(initial.middleFrames, 150);
+  assert.equal(initial.introFrames, 6);
+  assert.equal(created.json().preparedComposition, undefined);
+  const forged = await f.app.inject({ method: 'PUT', url: `/api/admin/slots/${id}`, headers, payload: {
+    ...input, preparedComposition: initial,
+  } });
+  assert.equal(forged.statusCode, 400);
+  const edit = await f.app.inject({ method: 'PUT', url: `/api/admin/slots/${id}`, headers, payload: {
+    ...input, description: 'Только описание',
+  } });
+  assert.equal(edit.statusCode, 200, edit.body);
+  assert.deepEqual(manifest(), initial, 'non-rendering edits reuse the saved files');
+  const directory = join(f.config.dataDir, 'media', 'prepared');
+  const beforeFailure = (await readdir(directory)).sort();
+  const broken = await f.upload(cookie, await readFile(musicPath), 'audio/wav', 'corrupted-after-upload.wav');
+  await writeFile(join(f.config.dataDir, 'media', broken.id), 'not WAV');
+  assert.equal((await save({ musicId: broken.id })).statusCode, 422);
+  assert.deepEqual(manifest(), initial);
+  assert.deepEqual((await readdir(directory)).sort(), beforeFailure);
+  await writeFile(join(directory, randomUUID()), 'unfinished');
+  await f.restart();
+  assert.deepEqual((await readdir(directory)).sort(), beforeFailure, 'restart removes unfinished outputs and retains the published version');
+  assert.equal((await f.app.inject({ url: `/api/admin/slot-media/${initial.watermarkId}`, headers })).statusCode, 400);
+  const wrongSelectedRatio = await f.app.inject({ method: 'PUT', url: `/api/admin/slots/${id}`, headers, payload: {
+    ...input, model: 'kling/v4/video-to-video/edit', photosPerParticipant: 2, aspectRatio: '16:9',
+    resolution: '720p', prompt: 'Edit the subject', recastShotsConfirmed: undefined, composition: defaultComposition(),
+  } });
+  assert.equal(wrongSelectedRatio.json().code, 'VIDEO_RATIO', wrongSelectedRatio.body);
+  const started = await f.app.inject({ method: 'POST', url: '/api/capture/sessions', headers: installation, payload: { slotId: id, startRequestId: randomUUID() } });
+  assert.equal(started.statusCode, 201, started.body);
+  assert.equal((await save({ outroId: (await clip('160x90')).id })).json().code, 'VIDEO_RATIO');
+  assert.equal((await save({ outroId: (await clip('90x160')).id })).json().code, 'VIDEO_ORIENTATION');
+  assert.equal((await save({ introId: (await clip('160x120', 'mov')).id })).json().code, 'INVALID_MEDIA');
+  assert.equal((await save({ musicId: intro.id })).json().code, 'INVALID_MEDIA');
+  assert.equal((await save({ watermarkId: music.id })).json().code, 'INVALID_MEDIA');
+  const concurrent = await Promise.all([save({ opacity: 60 }), save({ opacity: 80 })]);
+  for (const result of concurrent) assert.equal(result.statusCode, 200, result.body);
+  assert.deepEqual((await readdir(directory)).sort(), [...preparedIds(initial), ...preparedIds(manifest())].sort(),
+    'concurrent saves retain exactly the published slot and the started session');
+  assert.equal((await save({ introId: undefined, musicId: undefined })).statusCode, 200);
+  const snap = readSession(db, started.json().sessionId).snapshot;
+  assert.deepEqual(snap.preparedComposition, initial);
+  const current = manifest();
+  assert.notEqual(current.watermarkId, initial.watermarkId);
+  assert.deepEqual(snap.generation.composition, composition);
+  for (const asset of [music, intro]) {
+    assert.ok(materialIds(snap).includes(asset.id));
+    assert.equal((await f.app.inject(`/api/public/catalog/${id}/media/${asset.id}`)).statusCode, 404);
+  }
+  for (const file of preparedIds(initial)) assert.ok(materialIds(snap).includes(file));
+  const cleanup = createEventCleanup(db, f.config.dataDir, f.app.log); t.after(() => cleanup.stop());
+  await cleanup.remove(started.json().date);
+  assert.deepEqual((await readdir(directory)).sort(), preparedIds(current).sort(), 'active slot keeps its files when the old version loses its last session');
+  assert.equal((await f.app.inject({method: 'DELETE', url: `/api/admin/slots/${id}`, headers})).statusCode, 204);
+  assert.deepEqual(await readdir(directory), []);
 });

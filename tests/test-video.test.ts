@@ -3,18 +3,19 @@
  * successful; SQLite, JPEG, MP4, FFmpeg, QR and retention are real. */
 import test, { type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import sharp from 'sharp';
-import { fixture, imageBytes, multipart } from './helpers.js';
+import { fixture, imageBytes, multipart, videoBytes } from './helpers.js';
 import { openDatabase } from '../src/server/db.js';
 import { createGenerationWorker, type GenerationOptions } from '../src/server/sessions/generation.js';
 import { publishReady } from '../src/server/sessions/receive.js';
 import { createEventCleanup } from '../src/server/sessions/cleanup.js';
 import { readSession } from '../src/server/sessions/index.js';
 import { createApp } from '../src/server/app.js';
-import type { ConfiguredSlotInput, Slot } from '../src/shared/scenarios.js';
+import { defaultComposition, recastId, type ConfiguredSlotInput, type Slot } from '../src/shared/scenarios.js';
 import type { StartReceipt } from '../src/shared/capture.js';
 import type { TodayDisplay } from '../src/shared/display.js';
 
@@ -63,6 +64,63 @@ async function setup(t: TestContext) {
     delivery: (id: string) => db.prepare('SELECT * FROM session_delivery WHERE session_id=?').get(id) as { receive_token: string; download_token: string },
   };
 }
+
+test('multiV2V publishes the composition pinned at capture and submits only its middle clip once', async t => {
+  const h = await setup(t);
+  const { f, db } = h;
+  const intro = await f.upload(h.admin.cookie, await videoBytes(f.root, 1, 'red'), 'video/mp4', 'intro.mp4');
+  const outro = await f.upload(h.admin.cookie, await videoBytes(f.root, 2, 'blue'), 'video/mp4', 'outro.mp4');
+  const mark = await f.upload(h.admin.cookie, await imageBytes());
+  const soundtrack = execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'sine=frequency=330', '-t', '0.3', '-f', 'wav', 'pipe:1']);
+  const music = await f.upload(h.admin.cookie, soundtrack, 'audio/wav', 'music.wav');
+  const composition = { ...defaultComposition(), introId: intro.id, outroId: outro.id, watermarkId: mark.id, musicId: music.id };
+  const draft: ConfiguredSlotInput = { mode: 'multiV2V', model: recastId, orientation: 'landscape', resolution: '768P',
+    participants: 1, photosPerParticipant: 1, description: 'С тремя фрагментами', thumbnailId: h.input.thumbnailId,
+    visible: true, simulateGeneration: false, referenceIds: [], recastShotsConfirmed: true, composition };
+  const slot = await h.save(draft);
+  assert.equal((await f.app.inject({ url: '/api/public/catalog' })).json().total, 0);
+  const source = await f.importTemplate(h.admin.cookie, await videoBytes(f.root, 5, 'green'), slot.id, recastId);
+  await h.save({ ...draft, videoId: source.id }, slot.id);
+  const catalog = await f.app.inject({ url: '/api/public/catalog' });
+  assert.equal(catalog.json().items[0].previewId, source.id);
+  assert.ok(!catalog.body.includes('composition'));
+  const session = await h.start(slot.id);
+  await h.save({ ...draft, videoId: source.id, composition: defaultComposition() }, slot.id);
+  assert.deepEqual(readSession(db, session).snapshot.generation.composition, composition);
+
+  const generated = await videoBytes(f.root, 3, 'yellow');
+  let submissions = 0;
+  const transport: GenerationOptions = { client: {
+    submit: async (endpoint, payload) => {
+      submissions++;
+      assert.equal(endpoint, recastId);
+      assert.deepEqual(Object.keys(payload).sort(), ['reference_image_urls', 'resolution', 'video_url']);
+      const token = new URL(String(payload.video_url)).pathname.split('/').pop();
+      assert.equal(db.prepare('SELECT slot_media_id FROM provider_media WHERE token=?').pluck().get(token), source.id);
+      return { request_id: 'only-submit' };
+    },
+    status: async () => ({ status: 'COMPLETED' }),
+    result: async () => ({ video: { url: 'https://fixture.test/middle.mp4' } }),
+  }, download: async () => new Response(generated) };
+  let worker = h.worker(transport);
+  await worker.runOnce(); await worker.runOnce(); await worker.stop();
+  assert.equal(h.state(session), 'preparing');
+  worker = h.worker(transport);
+  await worker.runOnce(); await worker.runOnce();
+  assert.equal(h.state(session), 'ready');
+  assert.equal(submissions, 1);
+  const duration = db.prepare('SELECT duration FROM generation_jobs WHERE session_id=?').pluck().get(session) as number;
+  assert.ok(Math.abs(duration - 6) < 0.05, String(duration));
+  const details = await f.app.inject({ url: '/api/statuses/' + session, headers: { cookie: h.operator } });
+  assert.equal(details.statusCode, 200);
+  const notices = details.json().entries.filter((entry: { event: string }) => entry.event === 'duration_mismatch');
+  assert.equal(notices.length, 1);
+  assert.deepEqual(notices[0].detail, { expectedFrames: 150, actualFrames: 90 });
+  const delivered = await f.app.inject('/download/' + h.delivery(session).download_token);
+  assert.equal(delivered.statusCode, 200);
+  assert.deepEqual(delivered.rawPayload, await readFile(join(f.config.dataDir, 'media', h.job(session).video_path)));
+  assert.notDeepEqual(delivered.rawPayload, generated);
+});
 
 test('test-video snapshots survive edits and every worker restart, deliver both orientations, preserve the last real result and clean without fal', async t => {
   const h = await setup(t); const { f, db } = h;

@@ -61,6 +61,16 @@ test('телефон оператора видит сбой за предела�
     await expect(pricedRow).toContainText('Видео готово · ..$', {timeout:8000});
     db.prepare("UPDATE generation_jobs SET cost_usd=0.045 WHERE session_id='id-35'").run();
     await expect(pricedRow).toContainText('Видео готово · 0,04 $', {timeout:8000});
+    const durationNotice = 'Длительность видео AI отличается. Ожидалось 5 с, получено 3,03 с.';
+    db.prepare("INSERT INTO session_history(session_id,at,last_at,source,step,event,outcome,detail,bucket) VALUES ('id-35',?,?,'worker','video.duration','duration_mismatch','succeeded',?,'pipeline')")
+      .run(time, time, JSON.stringify({ expectedFrames: 150, actualFrames: 91 }));
+    await pricedRow.click();
+    const notice = page.getByText(durationNotice, { exact: true });
+    await expect(notice).toBeVisible();
+    await expect(notice).toHaveCSS('color', /rgb\(165, 26, 101\)|rgb\(255, 145, 204\)/);
+    await expect(pricedRow).not.toContainText('Длительность видео AI');
+    await pricedRow.click();
+    await expect(notice).toHaveCount(0);
     const issues = page.getByRole('button',{name:'Проблемы · 2'});
     await expect(issues).toBeVisible();
     expect(await page.locator('.row').count()).toBe(30);

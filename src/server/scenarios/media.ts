@@ -21,10 +21,17 @@ import { HttpError } from '../errors.js';
 import { MAX_PHOTO_BYTES } from '../../shared/capture.js';
 const run = promisify(execFile);
 interface StoredMedia extends Media { path: string; template_slot_id?: string | null; template_orientation?: string | null }
-export function readMedia(db: DB, id: string): StoredMedia {
-  const row = db.prepare("SELECT id,path,kind,mime,size,duration,width,height,template_slot_id,template_orientation FROM slot_media WHERE id=? AND owner='scenarios'").get(id) as StoredMedia | undefined;
+function readOwnedMedia(db: DB, id: string, owner: string): StoredMedia {
+  const row = db.prepare("SELECT id,path,kind,mime,size,duration,width,height,template_slot_id,template_orientation FROM slot_media WHERE id=? AND owner=?").get(id, owner) as StoredMedia | undefined;
   if (!row) throw new HttpError(400, 'INVALID_MEDIA', 'Материал не найден');
   return row;
+}
+export function readMedia(db: DB, id: string) { return readOwnedMedia(db, id, 'scenarios'); }
+export function readPreparedMedia(db: DB, id: string) { return readOwnedMedia(db, id, 'prepared'); }
+/** Historical sessions may retain the source ID after its metadata is unavailable. */
+export function storedVideoDuration(db: DB, id: string): number | undefined {
+  const seconds = db.prepare<[string], number | null>("SELECT duration FROM slot_media WHERE id=? AND owner='scenarios' AND kind='video'").pluck().get(id);
+  return seconds ?? undefined;
 }
 export function readTestPhoto(db: DB, id: string): StoredMedia {
   const media = readMedia(db, id);
@@ -36,7 +43,7 @@ export function readTestPhoto(db: DB, id: string): StoredMedia {
 export function mediaInfo(row: StoredMedia): Media {
   return { id: row.id, kind: row.kind, mime: row.mime, size: row.size, ...(row.duration == null ? {} : { duration: row.duration }), width: row.width, height: row.height };
 }
-export async function inspectMedia(path: string, mime: string, rejectRotation = false): Promise<Omit<Media, 'id' | 'size'>> {
+export async function inspectMedia(path: string, mime: string, rejectRotation = false, compositionVideo = false): Promise<Omit<Media, 'id' | 'size'> & { displayRatio?: number }> {
   if (['image/jpeg', 'image/png', 'image/webp'].includes(mime)) {
     try {
       const image = sharp(path, { limitInputPixels: 40_000_000, failOn: 'warning' });
@@ -46,6 +53,18 @@ export async function inspectMedia(path: string, mime: string, rejectRotation = 
       await image.stats();
       return { kind: 'image', mime, width: meta.width, height: meta.height };
     } catch { throw new HttpError(400, 'INVALID_MEDIA', 'Нужен корректный JPEG, PNG или WebP (до 40 мегапикселей)'); }
+  }
+  const audioFormat = mime === 'audio/mpeg' ? 'mp3' : ['audio/wav', 'audio/wave', 'audio/x-wav', 'audio/vnd.wave'].includes(mime) ? 'wav' : undefined;
+  if (audioFormat) {
+    try {
+      const { stdout } = await run('ffprobe', ['-v', 'error', '-protocol_whitelist', 'file,pipe', '-format_whitelist', audioFormat,
+        '-show_format', '-show_streams', '-of', 'json', path], { timeout: 30_000, maxBuffer: 2 * 1024 * 1024 });
+      const probe = JSON.parse(stdout);
+      const duration = Number(probe.format.duration);
+      if (probe.format.format_name !== audioFormat || !Number.isFinite(duration) || duration <= 0 ||
+          !probe.streams.some((stream: { codec_type: string }) => stream.codec_type === 'audio')) throw new Error();
+      return { kind: 'audio', mime: audioFormat === 'mp3' ? 'audio/mpeg' : 'audio/wav', duration, width: 0, height: 0 };
+    } catch { throw new HttpError(400, 'INVALID_MEDIA', 'Нужен корректный аудиофайл MP3 или WAV'); }
   }
   if (['video/mp4', 'video/quicktime'].includes(mime)) {
     try {
@@ -57,13 +76,22 @@ export async function inspectMedia(path: string, mime: string, rejectRotation = 
       if (!stream?.width || !stream.height || !Number.isFinite(duration) || duration <= 0) throw new Error();
       const rotation = Number(stream.side_data_list?.find((item: { rotation?: number }) => item.rotation != null)?.rotation ?? stream.tags?.rotate ?? 0);
       const swapAxes = Math.abs(rotation % 180) === 90;
+      let displayRatio: number | undefined;
+      if (compositionVideo) {
+        const brand = probe.format.tags?.major_brand?.trim();
+        if (!brand || /^(qt|3g|mjp2|heic|avif)/i.test(brand)) throw new Error('Expected MP4 container');
+        const [sarWidth, sarHeight] = String(stream.sample_aspect_ratio).split(':').map(Number);
+        const pixelRatio = sarWidth > 0 && sarHeight > 0 ? sarWidth / sarHeight : 1;
+        const ratio = stream.width * pixelRatio / stream.height;
+        displayRatio = swapAxes ? 1 / ratio : ratio;
+      }
       const [frames, seconds] = String(stream.avg_frame_rate).split('/').map(Number);
       const rate = frames / seconds;
       const fps = Number.isFinite(rate) && rate > 0 ? rate : 0;
-      return { kind: 'video', mime, duration, fps, width: swapAxes ? stream.height : stream.width, height: swapAxes ? stream.width : stream.height };
-    } catch { throw new HttpError(400, 'INVALID_MEDIA', 'Нужен корректный MP4 или MOV с видеодорожкой'); }
+      return { kind: 'video', mime, duration, fps, ...(displayRatio ? { displayRatio } : {}), width: swapAxes ? stream.height : stream.width, height: swapAxes ? stream.width : stream.height };
+    } catch { throw new HttpError(400, 'INVALID_MEDIA', compositionVideo ? 'Для монтажа нужен MP4 с видеодорожкой' : 'Нужен корректный MP4 или MOV с видеодорожкой'); }
   }
-  throw new HttpError(400, 'INVALID_MEDIA', 'Поддерживаются JPEG, PNG, WebP, MP4 и MOV');
+  throw new HttpError(400, 'INVALID_MEDIA', 'Поддерживаются JPEG, PNG, WebP, MP4, MOV, MP3 и WAV');
 }
 export function registerMedia(app: FastifyInstance, db: DB, dataDir: string, access: Access) {
   app.post('/api/admin/slot-media', { preHandler: [access.requireAdmin, access.requireOrigin] }, async (request, reply) => {

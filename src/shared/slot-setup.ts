@@ -3,12 +3,12 @@
  * Saved session plans are read verbatim, not rebuilt from current settings.
  * Source: docs/slot-setup/matrix.md.
  */
-import { slotSetupMatrix, type SlotParticipants } from './slot-prompt-selection.js';
+import { providerMode, slotSetupMatrix, type Mode, type SlotParticipants } from './slot-prompt-selection.js';
 import type { Pose } from './capture.js';
 
 export interface SlotSetup {
   model: string;
-  mode: 'V2V' | 'P2V';
+  mode: Mode;
   participants: SlotParticipants;
   photosPerParticipant: number;
 }
@@ -38,7 +38,7 @@ export function allocatePhotoBudget(total: number, participants: SlotParticipant
 }
 
 export function getSlotSetup(input: SlotSetup) {
-  const model = slotSetupMatrix.models.find(item => item.id === input.model && item.mode === input.mode);
+  const model = slotSetupMatrix.models.find(item => item.id === input.model && item.mode === providerMode(input.mode));
   if (!model) throw new Error('Модель не соответствует режиму');
   const variant = model.captureVariants.find(item => item.participants === input.participants && item.photosPerParticipant === input.photosPerParticipant);
   if (!variant) throw new Error('Этот набор персонажей и кадров недоступен для модели');
@@ -60,8 +60,8 @@ export function buildPosePlan(input: SlotSetup, guides: readonly CaptureGuide[] 
 }
 
 /** UI defaults for a legacy slot; this does not migrate the persisted slot. */
-export function defaultSlotSetup(modelId: string, mode: 'V2V' | 'P2V', orientation: Orientation = 'landscape') {
-  const model = slotSetupMatrix.models.find(item => item.id === modelId && item.mode === mode);
+export function defaultSlotSetup(modelId: string, mode: Mode, orientation: Orientation = 'landscape') {
+  const model = slotSetupMatrix.models.find(item => item.id === modelId && item.mode === providerMode(mode));
   if (!model) throw new Error('Модель не соответствует режиму');
   return { participants: 1 as const, photosPerParticipant: model.referenceStrategy === 'recast' ? 1 : 4, orientation,
     ...(model.orientationMode === 'aspect-ratio' ? { aspectRatio: model.aspectRatios[orientation][0] } : {}) };

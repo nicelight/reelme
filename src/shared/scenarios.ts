@@ -6,16 +6,16 @@
  * Source: docs/slot-setup/matrix.md.
  */
 import { z } from 'zod';
-import { slotSetupMatrix } from './slot-prompt-selection.js';
+import { isVideoMode, providerMode, slotSetupMatrix, type Mode, type ProviderMode } from './slot-prompt-selection.js';
 import { defaultSlotSetup, getSlotSetup, type Orientation } from './slot-setup.js';
 
 export const MAX_VIDEO_UPLOAD_MB = 200;
 export const MAX_VIDEO_UPLOAD_BYTES = MAX_VIDEO_UPLOAD_MB * 1_000_000;
 export const videoUploadLimitMessage = `Размер видео превышает ${MAX_VIDEO_UPLOAD_MB} МБ.`;
 
-export type Mode = 'V2V' | 'P2V';
+export { isVideoMode, providerMode, type Mode };
 export interface Model {
-  id: string; name: string; mode: Mode; resolutions: readonly string[];
+  id: string; name: string; mode: ProviderMode; resolutions: readonly string[];
   defaultResolution?: string; prompt: boolean; hint: string;
   minSeconds: number; maxSeconds: number; maxVideoMB?: number; editableVideoDuration?: true;
 }
@@ -48,6 +48,19 @@ export function modelName(id: string) {
 }
 export const recastId = models[0].id;
 const id = z.string().uuid();
+const percentage = z.number().min(0).max(100);
+const compositionSchema = z.object({
+  introId: id.optional(), outroId: id.optional(), watermarkId: id.optional(), musicId: id.optional(),
+  corner: z.enum(['top-left', 'top-right', 'bottom-left', 'bottom-right']),
+  margin: z.number().int().min(0).max(4096), opacity: percentage,
+  watermarkHeightPercent: z.number().min(1).max(100).optional(),
+  volumes: z.object({ intro: percentage, middle: percentage, outro: percentage }).strict(),
+}).strict();
+export type Composition = z.infer<typeof compositionSchema>;
+export function defaultComposition(): Composition {
+  return { corner: 'bottom-right', margin: 24, opacity: 100, watermarkHeightPercent: 10, volumes: { intro: 30, middle: 30, outro: 30 } };
+}
+
 /** Read only: accepted snapshots and raw slots written before configurable plans. */
 export const legacySlotSchema = z.object({
   description: z.string().trim().min(1, 'Добавьте описание').max(5000),
@@ -86,7 +99,7 @@ const slotFields = z.object({
   description: z.string().trim().min(1).max(5000), visible: z.boolean(), thumbnailId: id,
   comment: z.string().trim().optional(),
   simulateGeneration: z.boolean().default(false), simulationOutput: z.literal('video').optional(), testPhotoId: id.optional(), testPhotoIds: z.array(id).max(8).optional(),
-  mode: z.enum(['V2V', 'P2V']), model: z.string(),
+  mode: z.enum(['V2V', 'P2V', 'multiV2V']), model: z.string(), composition: compositionSchema.optional(),
   participants: z.union([z.literal(1), z.literal(2), z.literal('group')]),
   photosPerParticipant: z.number().int().min(1).max(4),
   orientation: z.enum(['landscape', 'portrait']), aspectRatio: z.string().optional(),
@@ -96,7 +109,7 @@ const slotFields = z.object({
 }).strict();
 // Read-only contract for jobs accepted before these edit endpoints were retired.
 export const savedKlingEditSchema = slotFields.extend({
-  mode: z.literal('V2V'), videoId: id, prompt: z.string().trim().min(1).max(2500),
+  mode: z.literal('V2V'), composition: z.never().optional(), videoId: id, prompt: z.string().trim().min(1).max(2500),
   resolution: z.never().optional(), duration: z.never().optional(), aspectRatio: z.never().optional(),
 }).refine(slot => slot.participants === 'group'
   ? slot.photosPerParticipant + slot.referenceIds.length <= 4
@@ -111,7 +124,9 @@ export function promptProblem(model: string, text: string | undefined, limit: nu
 export const slotSchema = slotFields.superRefine((slot, ctx) => {
   const fail = (path: string, message: string) => ctx.addIssue({ code: 'custom', path: [path], message });
   if (slot.simulationOutput && !slot.simulateGeneration) fail('simulationOutput', 'Тестовое видео требует режима эмуляции');
-  const timing = models.find(model => model.id === slot.model && model.mode === slot.mode);
+  if (slot.mode === 'multiV2V' && !slot.composition) fail('composition', 'Укажите настройки монтажа');
+  if (slot.mode !== 'multiV2V' && slot.composition) fail('composition', 'Монтаж доступен только в multiV2V');
+  const timing = models.find(model => model.id === slot.model && model.mode === providerMode(slot.mode));
   if (!timing) { fail('model', 'Модель не соответствует режиму'); return; }
   let setup;
   try { setup = getSlotSetup(slot); }
@@ -125,7 +140,7 @@ export const slotSchema = slotFields.superRefine((slot, ctx) => {
   if (model.orientationMode === 'source-video') {
     if (slot.aspectRatio !== undefined) fail('aspectRatio', 'Соотношение сторон определяется исходным видео');
   } else if (!model.aspectRatios[slot.orientation].includes(slot.aspectRatio ?? '')) fail('aspectRatio', 'Соотношение сторон не соответствует модели и ориентации');
-  if (slot.mode === 'V2V') {
+  if (isVideoMode(slot.mode)) {
     if (slot.demoId) fail('demoId', 'В V2V показывается исходное видео');
     if (slot.duration !== undefined) {
       if (!timing.editableVideoDuration) fail('duration', 'Длительность определяется исходным видео');
@@ -143,7 +158,7 @@ export const slotSchema = slotFields.superRefine((slot, ctx) => {
 });
 export type ConfiguredSlotInput = z.infer<typeof slotSchema>;
 /** Optional setup fields describe raw legacy records; every new save uses slotSchema. */
-export type SlotInput = z.infer<typeof legacySlotSchema> & Partial<Pick<ConfiguredSlotInput, 'participants' | 'photosPerParticipant' | 'orientation' | 'aspectRatio' | 'testPhotoIds' | 'comment'>>;
+export type SlotInput = Omit<z.infer<typeof legacySlotSchema>, 'mode'> & Pick<ConfiguredSlotInput, 'mode' | 'composition'> & Partial<Pick<ConfiguredSlotInput, 'participants' | 'photosPerParticipant' | 'orientation' | 'aspectRatio' | 'testPhotoIds' | 'comment'>>;
 export function hasSlotSetup(slot: SlotInput): slot is ConfiguredSlotInput { return slot.participants !== undefined; }
 export function normalizeSlotForEditor<T extends SlotInput>(slot: T, orientation: Orientation = 'landscape'): T & ConfiguredSlotInput {
   return { ...defaultSlotSetup(slot.model, slot.mode, orientation), ...slot } as T & ConfiguredSlotInput;
@@ -157,10 +172,10 @@ export function isTestVideo(input: { simulateGeneration?: boolean; simulationOut
 export interface LastSlotVideo {
   sessionId: string; videoUrl: string; submittedAt: number | null; readyAt: number | null; elapsedMs: number | null;
 }
-export interface Media { id: string; kind: 'image' | 'video'; mime: string; size: number; duration?: number; fps?: number; width: number; height: number }
+export interface Media { id: string; kind: 'image' | 'video' | 'audio'; mime: string; size: number; duration?: number; fps?: number; width: number; height: number }
 export function blankSlot(mode: Mode = 'V2V'): SlotInput {
-  const model = models.find(m => m.mode === mode)!;
-  return { ...defaultSlotSetup(model.id, mode), description: '', visible: true, simulateGeneration: false, thumbnailId: '', mode, model: model.id, referenceIds: [], resolution: model.defaultResolution, ...(mode === 'P2V' ? { duration: 10, prompt: '' } : { recastShotsConfirmed: false }) };
+  const model = models.find(m => m.mode === providerMode(mode))!;
+  return { ...defaultSlotSetup(model.id, mode), ...(mode === 'multiV2V' ? { composition: defaultComposition() } : {}), description: '', visible: true, simulateGeneration: false, thumbnailId: '', mode, model: model.id, referenceIds: [], resolution: model.defaultResolution, ...(mode === 'P2V' ? { duration: 10, prompt: '' } : { recastShotsConfirmed: false }) };
 }
 export function wanImageProblem(media: Pick<Media, 'size' | 'width' | 'height'>): string | undefined {
   const short = Math.min(media.width, media.height);

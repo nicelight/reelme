@@ -5,6 +5,15 @@
  */
 import matrix from './slot-setup-matrix.json' with { type: 'json' };
 
+export type ProviderMode = 'V2V' | 'P2V';
+export type Mode = ProviderMode | 'multiV2V';
+export function providerMode(mode: Mode): ProviderMode {
+  return mode === 'multiV2V' ? 'V2V' : mode;
+}
+export function isVideoMode(mode: Mode) {
+  return providerMode(mode) === 'V2V';
+}
+
 export type SlotParticipants = 1 | 2 | 'group';
 export interface CaptureVariant {
   participants: SlotParticipants;
@@ -18,7 +27,7 @@ export interface CaptureVariant {
 export interface SlotSetupModel {
   key: string;
   id: string;
-  mode: 'V2V' | 'P2V';
+  mode: ProviderMode;
   referenceStrategy: 'recast' | 'elements' | 'flat';
   resolutionOptions: string[];
   orientationMode: 'source-video' | 'aspect-ratio';
@@ -42,7 +51,7 @@ export const slotSetupMatrix = matrix as SlotSetupMatrix;
 
 export interface SlotPromptSelection {
   model: string;
-  mode: 'V2V' | 'P2V';
+  mode: Mode;
   participants: SlotParticipants;
   photosPerParticipant: number;
   additionalReferenceCount: number;
@@ -54,7 +63,7 @@ export interface SlotPromptSelection {
  * does not assert that the current server already serves promptBaseUrl.
  */
 export function selectSlotPrompt(input: SlotPromptSelection): { file: string; url: string } {
-  const model = slotSetupMatrix.models.find(item => item.id === input.model && item.mode === input.mode);
+  const model = slotSetupMatrix.models.find(item => item.id === input.model && item.mode === providerMode(input.mode));
   if (!model) throw new Error('Модель не соответствует режиму');
   const variant = model.captureVariants.find(item => item.participants === input.participants && item.photosPerParticipant === input.photosPerParticipant);
   if (!variant) throw new Error('Этот набор персонажей и кадров недоступен для модели');

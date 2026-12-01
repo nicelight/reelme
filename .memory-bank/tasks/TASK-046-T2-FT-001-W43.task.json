@@ -1,0 +1,65 @@
+{
+  "id": "TASK-046-T2-FT-001-W43",
+  "title": "Подготовка статических материалов multiV2V при сохранении",
+  "status": "done",
+  "wave": "W43",
+  "feature": "FT-001",
+  "tier": "T2",
+  "reqs": [
+    "REQ-002",
+    "REQ-009",
+    "REQ-023"
+  ],
+  "depends_on": [
+    "TASK-045-T2-FT-001-W42"
+  ],
+  "source_artifacts": [
+    ".memory-bank/features/FT-001-scenarios.md#ft-001-ac-001",
+    ".memory-bank/features/FT-003-video-generation.md#ft-003-ac-004",
+    ".memory-bank/features/FT-007-session-statuses.md"
+  ],
+  "normative_inputs": [
+    "docs/slot-setup/matrix.md#подготовка-при-сохранении",
+    ".memory-bank/contracts/http-api.md#контракт-multiv2v",
+    ".memory-bank/states/lifecycle-map.md#локальный-монтаж-multiv2v"
+  ],
+  "constraints": [
+    "Высота знака в процентах, сохранять фактическую длительность AI и непрерывную музыку."
+  ],
+  "invariants": [
+    "Начатые сессии сохраняют прежний монтаж. Ошибка подготовки не меняет опубликованный слот."
+  ],
+  "verification_targets": [
+    "Подготовка по Save, повторное использование, попадание знака и музыки в готовый файл, длительность AI вне плана.",
+    "Розовая запись только в раскрытой истории при отклонении фактической длительности AI."
+  ],
+  "touched_files": [
+    "src/server/scenarios/index.ts",
+    "src/shared/capture.ts",
+    "src/client/cloud/CompositionFields.svelte",
+    "src/server/sessions/generation.ts"
+  ],
+  "docs": [
+    "docs/slot-setup/matrix.md",
+    "docs/MANUAL.md"
+  ],
+  "evidence_required": [
+    "Проверка подготовленных файлов и конечного MP4 через штатный тестовый режим."
+  ],
+  "gates": [],
+  "verify": [
+    {
+      "date": "2026-12-02",
+      "result": "PASS",
+      "summary": "Проверены подготовка при save, reuse и rollback, сохранение видеопакетов краёв, корректировка музыки при другой длительности AI, история в Chromium и сквозная выдача MP4 на 10,5 с с высотой знака 7,5%. Полный npm test с тестовой датой прошёл (155/155), проверены типы и сборка.",
+      "evidence": [
+        "tests/prepare-composition.test.ts",
+        "tests/prepared-render.test.ts",
+        "tests/slot-materials.test.ts",
+        "tests/test-video.test.ts",
+        "tests/statuses.spec.ts",
+        "tests/multiv2v-manual.spec.ts"
+      ]
+    }
+  ]
+}

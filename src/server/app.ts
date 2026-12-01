@@ -63,7 +63,8 @@ export async function createApp(config: Config, options: { now?: () => number; l
   if (templates) app.addHook('onClose', () => templates.stop());
   let configurationError: TemplateUploadStatus | null = null;
   app.get('/api/admin/template-uploads', { preHandler: access.requireAdmin }, () => ({ status: templates?.status() ?? configurationError }));
-  registerScenarios(app, db, config.dataDir, access, config.templateVideosDir, slot => {
+  const testVideoDir = (options.generation && options.generation.testVideoDir) || join(config.clientDir, 'test-videos');
+  registerScenarios(app, db, config.dataDir, access, config.templateVideosDir, testVideoDir, slot => {
     if (templates) templates.warm(slot);
     else if (options.generation === undefined && (slot.videoId || slot.referenceIds.length)) {
       configurationError = { batch: randomUUID(), pending: false, totalFiles: slot.referenceIds.length + Number(!!slot.videoId),
@@ -91,7 +92,7 @@ export async function createApp(config: Config, options: { now?: () => number; l
   });
   const generation = options.generation ?? (config.falKey ? { client: createFalTransport(config.falKey), secret: config.falKey } : {});
   if (generation !== false) {
-    const worker = createGenerationWorker(db, config.dataDir, config.origin, app.log, { templates, testVideoDir: join(config.clientDir, 'test-videos'), ...generation, now: options.now ?? generation.now, publishReady: publish, deleteOutput });
+    const worker = createGenerationWorker(db, config.dataDir, config.origin, app.log, { templates, testVideoDir, ...generation, now: options.now ?? generation.now, publishReady: publish, deleteOutput });
     app.addHook('onReady', async () => { worker.start(); });
     app.addHook('onClose', async () => { await worker.stop(); });
   }

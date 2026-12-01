@@ -1,0 +1,72 @@
+{
+  "id": "TASK-045-T2-FT-001-W42",
+  "title": "Многосоставной видеосюжет multiV2V",
+  "status": "done",
+  "wave": "W42",
+  "feature": "FT-001",
+  "tier": "T2",
+  "reqs": [
+    "REQ-002",
+    "REQ-007",
+    "REQ-009"
+  ],
+  "depends_on": [
+    "TASK-018-T2-FT-001-W15"
+  ],
+  "source_artifacts": [
+    ".memory-bank/features/FT-001-scenarios.md#ft-001-ac-001",
+    ".memory-bank/features/FT-003-video-generation.md#ft-003-ac-004"
+  ],
+  "normative_inputs": [
+    "docs/slot-setup/matrix.md",
+    ".memory-bank/contracts/http-api.md",
+    ".memory-bank/states/lifecycle-map.md",
+    ".memory-bank/domains/core-domain.md"
+  ],
+  "constraints": [
+    "Модель обрабатывает только середину. Администратор нарезает части заранее."
+  ],
+  "invariants": [
+    "Начатая сессия сохраняет свои материалы и настройки."
+  ],
+  "verification_targets": [
+    "Совместимость частей и API, сохранение в браузере, реальный монтаж, восстановление worker."
+  ],
+  "touched_files": [
+    "src/shared/scenarios.ts",
+    "src/client/cloud/SlotEditor.svelte",
+    "src/server/scenarios/index.ts",
+    "src/server/sessions/generation.ts",
+    "src/server/sessions/compose-video.ts"
+  ],
+  "docs": [
+    "docs/slot-setup/matrix.md",
+    "docs/MANUAL.md"
+  ],
+  "evidence_required": [
+    "Измерение изображения, аудио и длины результата FFmpeg, проверка числа запросов на генерацию."
+  ],
+  "gates": [],
+  "verify": [
+    {
+      "date": "2026-12-02",
+      "result": "PASS",
+      "summary": "Проверены типы, production-сборка, каталог промптов, 11 сценариев редактора Chromium и FFmpeg на реальных файлах. Полный набор 153/153 с тестовой датой 16.11.2026; при системной дате воспроизведён существующий сбой старой email-фикстуры. Сквозная проверка использует имитатор fal.",
+      "evidence": [
+        "tests/slot-setup.test.ts",
+        "tests/slot-materials.test.ts",
+        "tests/compose-video.test.ts",
+        "tests/test-video.test.ts",
+        "tests/editor.spec.ts"
+      ]
+    },
+    {
+      "date": "2026-12-02",
+      "result": "PASS",
+      "summary": "Chromium запустил ручной тест со штатным test-video и сохранённым JPEG. Гостевая форма по QR воспроизвела и скачала MP4 360×640 длительностью 10,5 с. Кадры вступления и концовки сверены с oftob.mp4, середина — с portrait.mp4.",
+      "evidence": [
+        "tests/multiv2v-manual.spec.ts"
+      ]
+    }
+  ]
+}

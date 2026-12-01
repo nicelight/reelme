@@ -31,7 +31,7 @@ const steps: Record<string, string> = {
   'capture.start': 'Присвоение номера', 'capture.photo': 'Приём фотографии', 'capture.finalize': 'Завершение приёма фото',
   'generation.inputs': 'Подготовка входов модели', 'template.cdn': 'Материалы в fal CDN',
   'fal.submit': 'Отправка задания в fal', 'fal.status': 'Опрос fal', 'fal.result': 'Получение результата fal',
-  'video.download': 'Загрузка MP4', 'video.probe': 'Проверка видео', 'video.frame': 'Извлечение кадра',
+  'video.download': 'Загрузка MP4', 'video.compose': 'Сборка фрагментов видео', 'video.probe': 'Проверка видео', 'video.frame': 'Извлечение кадра',
   'delivery.publish': 'Подготовка QR и публикация', 'delivery.open': 'Открытие формы получения',
   'delivery.share': 'Поделиться', 'delivery.email': 'Запрос письма', 'delivery.download': 'Передача видео',
   'smtp.send': 'Отправка письма',
@@ -83,7 +83,12 @@ const transferEvents: Record<string, string> = {
   headers_served: 'переданы заголовки', transfer_aborted: 'соединение прервано', transfer_error: 'ошибка передачи',
 };
 
+const seconds = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 2 });
+
 function describe(entry: EntryRow, detail: HistoryEntry['detail']) {
+  if (entry.event === 'duration_mismatch' && detail.expectedFrames !== undefined && detail.actualFrames !== undefined) {
+    return `Длительность видео AI отличается. Ожидалось ${seconds.format(detail.expectedFrames / 30)} с, получено ${seconds.format(detail.actualFrames / 30)} с.`;
+  }
   const prefix = steps[entry.step] ?? entry.step;
   if (detail.mode === 'test_video' && entry.step.startsWith('fal.')) return `Тестовое видео · ${outcomes[entry.outcome]}`;
   if (entry.step === 'fal.status' && detail.providerStatus === 'IN_QUEUE') return 'fal принял задание, в очереди';
@@ -126,7 +131,7 @@ function status(row: Row, latest?: EntryRow): SessionStatus {
   const last = latest && entryView(latest);
   const detailFits = latest && ({
     submit_pending: ['generation.inputs','template.cdn','fal.submit'], observing: ['fal.status','fal.result'],
-    preparing: ['video.download','video.probe','video.frame','delivery.publish'],
+    preparing: ['video.download','video.compose','video.probe','video.frame','delivery.publish'],
   }[row.state]?.includes(latest.step));
   let label = ['Приём фото', 'Ожидает отправки', 'fal принял задание', 'Подготовка видео', 'Видео готово', 'Открыта форма получения', 'Письмо принято SMTP'][stage];
   if (stage === 2 && isTestVideo(inputs)) label = 'Подготовка тестового видео';
@@ -171,7 +176,7 @@ export function registerStatuses(app: FastifyInstance, db: DB, dataDir: string, 
   const readBalance = createBalanceReader(billingKey);
   app.get('/api/statuses/fal-balance', { preHandler: account }, () => readBalance());
   let latestQuery: ReturnType<typeof db.prepare<[string], EntryRow>>;
-  const latest = (id: string) => (latestQuery ??= db.prepare<[string], EntryRow>("SELECT * FROM session_history WHERE session_id=? AND step NOT IN ('history','capture.heartbeat') ORDER BY id DESC LIMIT 1")).get(id);
+  const latest = (id: string) => (latestQuery ??= db.prepare<[string], EntryRow>("SELECT * FROM session_history WHERE session_id=? AND step NOT IN ('history','capture.heartbeat','video.duration') ORDER BY id DESC LIMIT 1")).get(id);
   // A missing diagnostics table can coexist with healthy capture/generation after a failed migration.
   const hasHistory = () => !!db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='session_history'").get();
   function views(rows: Row[], available: boolean) {

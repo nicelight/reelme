@@ -5,7 +5,7 @@
  * from the current capability matrix. Source: docs/slot-setup/matrix.md.
  */
 import { snapshotPosePlan, type SlotSnapshot } from '../../shared/capture.js';
-import { legacySlotSchema, recastId, wanEditId, slotSchema, retiredKlingEditIds, savedKlingEditSchema } from '../../shared/scenarios.js';
+import { isVideoMode, legacySlotSchema, recastId, wanEditId, slotSchema, retiredKlingEditIds, savedKlingEditSchema } from '../../shared/scenarios.js';
 
 export interface GenerationMedia { photos: string[]; video?: string; videoDuration?: number; references: string[] }
 export function buildModelInput(snapshot: SlotSnapshot, media: GenerationMedia): Record<string, unknown> {
@@ -19,7 +19,7 @@ export function buildModelInput(snapshot: SlotSnapshot, media: GenerationMedia):
     ? (configured.participants === 2 ? 2 : 1) * configured.photosPerParticipant
     : input.model === recastId ? 1 : 4;
   if (snapshot.expectedPhotos !== expected || plan.length !== expected || media.photos.length !== expected ||
-      media.references.length !== input.referenceIds.length || (input.mode === 'V2V' && !media.video)) {
+      media.references.length !== input.referenceIds.length || (isVideoMode(input.mode) && !media.video)) {
     throw new Error('Invalid generation media');
   }
   if (configured && plan.some((pose, index) =>

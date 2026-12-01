@@ -10,9 +10,9 @@
  * Errors retain the session/photos; public errors are fixed safe messages.
  * Source: docs/slot-setup/matrix.md. Completeness follows the saved capture plan. */
 import { statusMaterialPath, statusPhotoPath } from '../../shared/statuses.js';
-import { describeProviderRequest, nextSubmitAttempt, recordHistory, type HistoryDetail, type HistoryOutcome } from './history.js';
+import { describeProviderRequest, nextSubmitAttempt, recordHistory, recordDurationMismatch, type HistoryDetail, type HistoryOutcome } from './history.js';
 import type { TemplateCache } from './template-cache.js';
-import { snapshotPosePlan } from '../../shared/capture.js';
+import { snapshotPosePlan, type SlotSnapshot } from '../../shared/capture.js';
 import { open, rm } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { sessionAvailable } from './availability.js';
@@ -20,7 +20,7 @@ import { deleteKnownOutput, type CleanupOptions } from './cleanup.js';
 import type { FastifyBaseLogger } from 'fastify';
 import type { DB } from '../db.js';
 import { readSession } from './index.js';
-import { readMedia } from '../scenarios/media.js';
+import { readMedia, readPreparedMedia, storedVideoDuration } from '../scenarios/media.js';
 import { buildModelInput } from './model-input.js';
 import { photoProviderUrl, slotProviderUrl } from './provider-media.js';
 import type { FalTransport } from './fal.js';
@@ -49,6 +49,17 @@ function safeDetail(error: unknown, secret?: string): unknown {
     return Object.fromEntries(entries.map(([k, v]) => [k, clean(v, k)]));
   }
   return clean(error);
+}
+function expectedVideoFrames(db: DB, snapshot: SlotSnapshot): number | undefined {
+  const input = snapshot.generation;
+  if (input.simulateGeneration) return;
+  if (snapshot.preparedComposition) return snapshot.preparedComposition.middleFrames;
+  let seconds = input.duration;
+  if (seconds === undefined && input.videoId) {
+    seconds = storedVideoDuration(db, input.videoId);
+    if (seconds && input.model === wanEditId) seconds = Math.max(2, Math.round(seconds));
+  }
+  if (seconds) return Math.max(1, Math.round(seconds * 30));
 }
 export function createGenerationWorker(db: DB, dataDir: string, origin: string, log: FastifyBaseLogger, options: GenerationOptions) {
   let stopped = false;
@@ -105,7 +116,18 @@ export function createGenerationWorker(db: DB, dataDir: string, origin: string, 
               if (mediaId) paths.push(readMedia(db, mediaId).path);
             }
           }
-          for (const path of paths) {
+          const prepared = session.snapshot.preparedComposition;
+          if (prepared) {
+            for (const mediaId of [prepared.introId, prepared.outroId, prepared.musicId, prepared.watermarkId, prepared.sourceAudioId]) {
+              if (mediaId) paths.push(readPreparedMedia(db, mediaId).path);
+            }
+          } else if (input.mode === 'multiV2V' && input.composition) {
+            const {introId, outroId, watermarkId, musicId} = input.composition;
+            for (const material of [input.videoId, introId, outroId, watermarkId, musicId]) {
+              if (material) paths.push(readMedia(db, material).path);
+            }
+          }
+          for (const path of new Set(paths)) {
             const file = await open(join(dataDir, 'media', path), 'r');
             try {
               if (!(await file.stat()).isFile() || (await file.read(Buffer.alloc(1), 0, 1, 0)).bytesRead !== 1) throw new Error('Unreadable input file');
@@ -194,10 +216,26 @@ export function createGenerationWorker(db: DB, dataDir: string, origin: string, 
       }
       if (session.state === 'preparing' && !job.video_path) {
         if (!job.result_url) throw new GenerationFailure('INVALID_RESULT', 'Missing result URL');
+        const materialPath = (mediaId: string) => join(dataDir, 'media', readMedia(db, mediaId).path);
+        const settings = input.mode === 'multiV2V' ? input.composition : undefined;
+        const plan = session.snapshot.preparedComposition;
+        const preparedPath = (mediaId?: string) => mediaId ? join(dataDir, 'media', readPreparedMedia(db, mediaId).path) : undefined;
+        const composition = plan && settings ? {
+          plan, settings, intro: preparedPath(plan.introId), outro: preparedPath(plan.outroId),
+          watermark: preparedPath(plan.watermarkId), music: preparedPath(plan.musicId), sourceAudio: preparedPath(plan.sourceAudioId),
+          originalMusic: settings.musicId ? () => materialPath(settings.musicId!) : undefined,
+        } : settings && input.videoId ? {
+          settings, source: materialPath(input.videoId),
+          intro: settings.introId && materialPath(settings.introId),
+          outro: settings.outroId && materialPath(settings.outroId),
+          watermark: settings.watermarkId && materialPath(settings.watermarkId),
+          music: settings.musicId && materialPath(settings.musicId),
+        } : undefined;
+        const expectedFrames = expectedVideoFrames(db, session.snapshot);
         const prepared = await prepareVideo(dataDir, id, job.result_url, transport.download, (current, outcome, httpStatus) => {
           step = current;
           observe(outcome, outcome, { httpStatus });
-        });
+        }, composition, expectedFrames === undefined ? undefined : frames => recordDurationMismatch(db, id, expectedFrames, frames, options.now));
         if (!sessionAvailable(db, id)) {
           await rm(join(dataDir, 'media', 'sessions', id), { recursive: true, force: true });
           return;

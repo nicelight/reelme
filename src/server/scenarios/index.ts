@@ -5,15 +5,17 @@
  * separate installation-only projection; no provider submission.
  * Source: docs/slot-setup/matrix.md. Editor defaults never rewrite raw legacy slots.
  */
-import { materialIds, removeUnusedMaterials } from './cleanup.js';
+import { materialIds, preparedIds, removeUnusedMaterials } from './cleanup.js';
 import { randomUUID } from 'node:crypto';
+import { rm } from 'node:fs/promises';
+import { compositionKey, recoverPreparedStorage, registerPreparedFiles, stageComposition } from './prepared-storage.js';
 import { z } from 'zod';
 import { join } from 'node:path';
 import type { FastifyInstance } from 'fastify';
 import type { DB } from '../db.js';
 import type { Access } from '../access/index.js';
-import { models, slotSchema, videoProblem, wanEditId, wanImageProblem, type SlotInput, type Slot, type SlotPromptVersion } from '../../shared/scenarios.js';
-import { editorSlot, readSlot } from './store.js';
+import { models, slotSchema, videoProblem, wanEditId, wanImageProblem, type ConfiguredSlotInput, type SlotInput, type Slot, type SlotPromptVersion } from '../../shared/scenarios.js';
+import { editorSlot, readPreparedComposition, readSlot } from './store.js';
 import { registerCatalog } from './catalog.js';
 import { registerTemplateVideos } from './templates.js';
 import { registerCaptureGuides } from './guides.js';
@@ -33,36 +35,90 @@ function recentPrompts(history: SlotPromptVersion[], ...configs: Pick<SlotInput,
   return [...unique.values()].slice(0, 10);
 }
 
-export function registerScenarios(app: FastifyInstance, db: DB, dataDir: string, access: Access, templateVideosDir?: string, warm?: (slot: SlotInput) => void, discard?: (url: string) => Promise<boolean>) {
+export function registerScenarios(app: FastifyInstance, db: DB, dataDir: string, access: Access, templateVideosDir: string | undefined, testVideoDir: string, warm?: (slot: SlotInput) => void, discard?: (url: string) => Promise<boolean>) {
+  recoverPreparedStorage(db, dataDir);
   registerMedia(app, db, dataDir, access);
   registerCatalog(app, db, dataDir, access);
   registerTemplateVideos(app, db, dataDir, access, templateVideosDir);
   registerCaptureGuides(app, db, dataDir, access);
   const selectPromptHistory = db.prepare<[string], string>('SELECT prompt_history FROM slots WHERE id=?').pluck();
-  const updateSlot = db.prepare('UPDATE slots SET config=?,prompt_history=? WHERE id=?');
   const readPromptHistory = db.transaction((id: string) => {
     const slot = readSlot(db, id);
     return recentPrompts(JSON.parse(selectPromptHistory.get(id)!), slot);
   });
-  const saveSlotUpdate = db.transaction((id: string, body: unknown, fps?: number) => {
-    const previous = readSlot(db, id);
-    const slot = validate(body, id, fps, previous);
-    const history = recentPrompts(JSON.parse(selectPromptHistory.get(id)!), slot, previous);
-    updateSlot.run(JSON.stringify(slot), JSON.stringify(history), id);
-    return slot;
-  });
-  // Older imported videos only store dimensions and duration. Read frame rate from the immutable file.
-  async function wanSourceFps(body: unknown) {
-    const source = z.object({ model: z.literal(wanEditId), videoId: z.string().uuid() }).safeParse(body);
-    if (!source.success) return;
-    const media = readMedia(db, source.data.videoId);
+  function ensureNewSlot(id: string) {
+    if (db.prepare('SELECT 1 FROM slots WHERE id=?').get(id)) throw new HttpError(409, 'SLOT_EXISTS', 'Сюжет с этим ID уже существует');
+  }
+  async function saveSlot(id: string, slot: ConfiguredSlotInput, create: boolean) {
+    if (create) ensureNewSlot(id);
+    const previous = create ? undefined : readSlot(db, id);
+    const reusable = previous && slot.composition && compositionKey(previous) === compositionKey(slot)
+      ? readPreparedComposition(db, id) : undefined;
+    const fps = reusable ? undefined : await checkSourceVideos(slot);
+    validateMaterials(slot, id, fps, previous);
+    const { prepared, files } = reusable ? { prepared: reusable, files: [] } : await stageComposition(db, dataDir, testVideoDir, slot);
+    let replaced: string[];
+    try {
+      replaced = db.transaction(() => {
+        // Preparation runs outside the write lock. The current slot or an unpinned input may have been deleted.
+        const latest = create ? undefined : readSlot(db, id);
+        if (create) ensureNewSlot(id);
+        validateMaterials(slot, id, fps, latest);
+        const before = latest && readPreparedComposition(db, id);
+        registerPreparedFiles(db, files);
+        const manifest = prepared ? JSON.stringify(prepared) : null;
+        if (latest) {
+          const history = recentPrompts(JSON.parse(selectPromptHistory.get(id)!), slot, latest);
+          db.prepare('UPDATE slots SET config=?,prompt_history=?,prepared=? WHERE id=?').run(JSON.stringify(slot), JSON.stringify(history), manifest, id);
+        } else {
+          db.prepare('INSERT INTO slots(id,config,prepared) VALUES (?,?,?)').run(id, JSON.stringify(slot), manifest);
+        }
+        return reusable ? [] : preparedIds(before);
+      }).immediate();
+    } catch (error) {
+      await Promise.all(files.map(file => rm(join(dataDir, 'media', file.path), { force: true })));
+      throw error;
+    }
+    if (replaced.length) {
+      try { removeUnusedMaterials(db, dataDir, replaced); }
+      catch { app.log.warn({ slotId: id }, 'Очистка прежних материалов монтажа продолжится при запуске'); }
+    }
+    if (!slot.simulateGeneration) warm?.(slot);
+    return { ...slot, id };
+  }
+  // Read geometry and FPS from the immutable files, including media imported by older releases.
+  async function checkSourceVideos(slot: ConfiguredSlotInput) {
+    if (slot.composition) {
+      const ids = [slot.videoId, slot.composition.introId, slot.composition.outroId];
+      const clips = await Promise.all(ids.map(async id => {
+        if (!id) return;
+        const media = readMedia(db, id);
+        if (media.kind !== 'video' || media.mime !== 'video/mp4') throw new HttpError(400, 'INVALID_MEDIA', 'Все части для монтажа должны быть видео MP4');
+        const clip = await inspectMedia(join(dataDir, 'media', media.path), media.mime, false, true);
+        const ratio = clip.displayRatio!;
+        if (!(slot.orientation === 'portrait' ? ratio < 1 : ratio > 1)) throw new HttpError(400, 'VIDEO_ORIENTATION', 'Ориентация фрагмента не соответствует настройкам слота');
+        return clip;
+      }));
+      const [w, h] = (slot.aspectRatio ?? '').split(':').map(Number);
+      const ratio = w && h ? w / h : clips.find(clip => clip)?.displayRatio;
+      if (ratio && clips.some(clip => clip && Math.abs(clip.displayRatio! / ratio - 1) > 1e-8)) throw new HttpError(400, 'VIDEO_RATIO', 'Для монтажа нужны фрагменты с одинаковым соотношением сторон, соответствующим настройкам слота');
+      return clips[0]?.fps;
+    }
+    if (slot.model !== wanEditId || !slot.videoId) return;
+    const media = readMedia(db, slot.videoId);
     if (media.kind === 'video') return (await inspectMedia(join(dataDir, 'media', media.path), media.mime)).fps;
   }
-  function validate(body: unknown, slotId: string, fps?: number, previous?: Slot): SlotInput {
-    const slot = slotSchema.parse(body);
+  function validateMaterials(slot: ConfiguredSlotInput, slotId: string, fps?: number, previous?: Slot) {
     const image = (id: string) => { if (readMedia(db, id).kind !== 'image') throw new HttpError(400, 'INVALID_MEDIA', 'Выберите изображение'); };
     image(slot.thumbnailId);
     slot.referenceIds.forEach(image);
+    if (slot.composition) {
+      const { introId, outroId, watermarkId, musicId } = slot.composition;
+      // Recheck membership inside the write transaction after asynchronous probing.
+      for (const id of [introId, outroId]) if (id) readMedia(db, id);
+      if (watermarkId) image(watermarkId);
+      if (musicId && readMedia(db, musicId).kind !== 'audio') throw new HttpError(400, 'INVALID_MEDIA', 'Для фоновой музыки выберите MP3 или WAV');
+    }
     if (slot.model === wanEditId) {
       for (const id of [...slot.referenceIds, ...(slot.testPhotoIds ?? []), ...(slot.testPhotoId ? [slot.testPhotoId] : [])]) {
         const problem = wanImageProblem(readMedia(db, id));
@@ -80,7 +136,6 @@ export function registerScenarios(app: FastifyInstance, db: DB, dataDir: string,
       if (problem) throw new HttpError(400, 'MODEL_LIMIT', problem);
       if (!(slot.orientation === 'portrait' ? media.height > media.width : media.width > media.height)) throw new HttpError(400, 'VIDEO_ORIENTATION', 'Ориентация определяется исходным видео; выберите соответствующий исходник');
     }
-    return slot;
   }
   app.get('/api/admin/models', { preHandler: access.requireAdmin }, () => models);
   app.get('/api/admin/slots', { preHandler: access.requireAdmin }, () => {
@@ -90,11 +145,11 @@ export function registerScenarios(app: FastifyInstance, db: DB, dataDir: string,
   app.get<{ Params: { id: string } }>('/api/admin/slots/:id', { preHandler: access.requireAdmin }, request => editorSlot(db, readSlot(db, request.params.id)));
   app.get<{ Params: { id: string } }>('/api/admin/slots/:id/prompt-history', { preHandler: access.requireAdmin }, request => readPromptHistory(request.params.id));
   app.delete<{ Params: { id: string } }>('/api/admin/slots/:id', { preHandler: [access.requireAdmin, access.requireOrigin] }, async (request, reply) => {
-    const row = db.prepare('SELECT config FROM slots WHERE id=?').pluck().get(request.params.id) as string | undefined;
+    const row = db.prepare('SELECT config,prepared FROM slots WHERE id=?').get(request.params.id) as {config:string; prepared:string | null} | undefined;
     if (!row) throw new HttpError(404, 'NOT_FOUND', 'Сюжет не найден');
     // Keep the parent ID of historical sessions. Their snapshots own their media.
     db.prepare('UPDATE slots SET deleted=1 WHERE id=?').run(request.params.id);
-    const urls = removeUnusedMaterials(db, dataDir, materialIds(JSON.parse(row)));
+    const urls = removeUnusedMaterials(db, dataDir, [...materialIds(JSON.parse(row.config)), ...preparedIds(row.prepared ? JSON.parse(row.prepared) : undefined)]);
     for (const url of urls) await discard?.(url);
     return reply.code(204).send();
   });
@@ -107,17 +162,8 @@ export function registerScenarios(app: FastifyInstance, db: DB, dataDir: string,
   });
   app.post('/api/admin/slots', { preHandler: [access.requireAdmin, access.requireOrigin] }, async (request, reply) => {
     const { id = randomUUID(), ...body } = z.object({ id: z.string().uuid().optional() }).passthrough().parse(request.body);
-    const fps = await wanSourceFps(body);
-    if (db.prepare('SELECT 1 FROM slots WHERE id=?').get(id)) throw new HttpError(409, 'SLOT_EXISTS', 'Сюжет с этим ID уже существует');
-    const slot = validate(body, id, fps);
-    db.prepare('INSERT INTO slots(id,config) VALUES (?,?)').run(id, JSON.stringify(slot));
-    if (!slot.simulateGeneration) warm?.(slot);
-    return reply.code(201).send({ ...slot, id });
+    return reply.code(201).send(await saveSlot(id, slotSchema.parse(body), true));
   });
-  app.put<{ Params: { id: string } }>('/api/admin/slots/:id', { preHandler: [access.requireAdmin, access.requireOrigin] }, async request => {
-    const fps = await wanSourceFps(request.body);
-    const slot = saveSlotUpdate.immediate(request.params.id, request.body, fps);
-    if (!slot.simulateGeneration) warm?.(slot);
-    return { ...slot, id: request.params.id };
-  });
+  app.put<{ Params: { id: string } }>('/api/admin/slots/:id', { preHandler: [access.requireAdmin, access.requireOrigin] }, request =>
+    saveSlot(request.params.id, slotSchema.parse(request.body), false));
 }

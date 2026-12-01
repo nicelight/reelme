@@ -4,8 +4,8 @@
  * test may snapshot a hidden slot and retain its private test-photo source.
  * Raw legacy records stay distinct from editor defaults. Source: docs/slot-setup/matrix.md. */
 import type { DB } from '../db.js';
-import { hasSlotSetup, normalizeSlotForEditor, recastId, retiredKlingEditIds, slotSchema, type Slot } from '../../shared/scenarios.js';
-import type { CatalogItem, SlotSnapshot } from '../../shared/capture.js';
+import { isVideoMode, hasSlotSetup, normalizeSlotForEditor, recastId, retiredKlingEditIds, slotSchema, type Slot } from '../../shared/scenarios.js';
+import type { CatalogItem, PreparedComposition, SlotSnapshot } from '../../shared/capture.js';
 import { buildPosePlan } from '../../shared/slot-setup.js';
 import { HttpError } from '../errors.js';
 import { readMedia, readTestPhoto } from './media.js';
@@ -16,12 +16,16 @@ export function readSlot(db: DB, id: string): Slot {
   if (!row) throw new HttpError(404, 'NOT_FOUND', 'Сюжет не найден');
   return { simulateGeneration: false, ...JSON.parse(row.config), id };
 }
+export function readPreparedComposition(db: DB, id: string): PreparedComposition | undefined {
+  const json = db.prepare<[string], string | null>('SELECT prepared FROM slots WHERE id=? AND deleted=0').pluck().get(id);
+  return json ? JSON.parse(json) : undefined;
+}
 export function visibleSlot(db: DB, id: string): Slot {
   const slot = readSlot(db, id);
   if (!slot.visible || !slotReady(slot)) throw new HttpError(404, 'NOT_FOUND', 'Сюжет не найден');
   return slot;
 }
-export function slotReady(slot: Slot): boolean { return !retiredKlingEditIds.includes(slot.model) && (slot.mode !== 'V2V' || !!slot.videoId); }
+export function slotReady(slot: Slot): boolean { return !retiredKlingEditIds.includes(slot.model) && (!isVideoMode(slot.mode) || !!slot.videoId); }
 /** Projection only: never save inferred setup back into a legacy row here. */
 export function editorSlot(db: DB, slot: Slot): Slot {
   if (hasSlotSetup(slot)) return slot;
@@ -31,7 +35,7 @@ export function editorSlot(db: DB, slot: Slot): Slot {
   return normalizeSlotForEditor(slot, orientation);
 }
 export function catalogItem(db: DB, slot: Slot): CatalogItem {
-  const previewId = slot.mode === 'V2V' ? slot.videoId : slot.demoId;
+  const previewId = isVideoMode(slot.mode) ? slot.videoId : slot.demoId;
   const preview = previewId ? readMedia(db, previewId) : undefined;
   const previewOrientation = preview && preview.width > 0 && preview.height > 0
     ? (preview.height > preview.width ? 'portrait' : 'landscape') : (slot.orientation ?? 'landscape');
@@ -55,7 +59,9 @@ export function snapshotSlot(db: DB, id: string, manualTest = false): SlotSnapsh
       readTestPhoto(db, testPhotoId);
     }
   }
+  const preparedComposition = generation.mode === 'multiV2V' ? readPreparedComposition(db, id) : undefined;
   return {
+    ...(preparedComposition ? { preparedComposition } : {}),
     ...(comment ? { comment } : {}),
     slotId, description, thumbnailId, ...(demoId ? { demoId } : {}), ...(manualTest ? posePlan ? { testPhotoIds: [...testPhotoIds!] } : { testPhotoId } : {}),
     expectedPhotos: posePlan?.length ?? (generation.model === recastId ? 1 : 4),

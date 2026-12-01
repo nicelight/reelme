@@ -8,9 +8,9 @@ import { join } from 'node:path';
 import Database from 'better-sqlite3';
 import sharp from 'sharp';
 import { fixture, imageBytes, multipart, videoBytes } from './helpers.js';
-import { slotSetupMatrix } from '../src/shared/slot-prompt-selection.js';
+import { selectSlotPrompt, slotSetupMatrix } from '../src/shared/slot-prompt-selection.js';
 import { allocatePhotoBudget, buildPosePlan, defaultSlotSetup, getSlotSetup, unequalPhotoMessage } from '../src/shared/slot-setup.js';
-import { models, slotSchema, type ConfiguredSlotInput } from '../src/shared/scenarios.js';
+import { defaultComposition, models, slotSchema, type ConfiguredSlotInput } from '../src/shared/scenarios.js';
 import { snapshotPosePlan, type SlotSnapshot, type StartReceipt } from '../src/shared/capture.js';
 import { openDatabase } from '../src/server/db.js';
 import { readSession } from '../src/server/sessions/index.js';
@@ -66,6 +66,30 @@ test('setup uses accepted Element/group/flat budgets and API-only output setting
   const saved = buildPosePlan({ ...config(h3), photosPerParticipant: 1 }, guides);
   guides[0].instruction = 'Changed guide';
   assert.equal(saved[0].instruction, 'Saved guide');
+});
+
+test('multiV2V shares the V2V photo plan, prompt and provider request for every editing model', () => {
+  const composition = { ...defaultComposition(), introId: randomUUID(), outroId: randomUUID(), watermarkId: randomUUID(), musicId: randomUUID() };
+  for (const model of models.filter(model => model.mode === 'V2V')) {
+    const single = config(model.id);
+    const multi = slotSchema.parse({ ...single, mode: 'multiV2V', composition });
+    assert.deepEqual(selectSlotPrompt({ ...single, additionalReferenceCount: 0 }), selectSlotPrompt({ ...multi, additionalReferenceCount: 0 }));
+    const posePlan = buildPosePlan(single);
+    assert.deepEqual(buildPosePlan(multi), posePlan);
+    const snapshot = (input: ConfiguredSlotInput): SlotSnapshot => {
+      const { description, thumbnailId, visible: _visible, ...generation } = input;
+      return { slotId: randomUUID(), description, thumbnailId, generation, posePlan, expectedPhotos: posePlan.length };
+    };
+    const media = { photos: posePlan.map(pose => 'photo-' + pose.index), video: 'middle-clip', videoDuration: 5, references: [] };
+    assert.deepEqual(buildModelInput(snapshot(multi), media), buildModelInput(snapshot(single), media));
+    assert.throws(() => buildModelInput(snapshot(multi), { ...media, video: undefined }));
+  }
+  const slot = { ...config(wan), mode: 'multiV2V', composition };
+  for (const patch of [{ composition: undefined }, { mode: 'V2V' }, { model: v4 },
+    { composition: { ...composition, watermarkHeightPercent: 0 } }, { composition: { ...composition, watermarkHeightPercent: 101 } },
+    { composition: { ...composition, opacity: 101 } }, { composition: { ...composition, volumes: { middle: -1, intro: 0, outro: 0 } } }]) {
+    assert.equal(slotSchema.safeParse({ ...slot, ...patch }).success, false);
+  }
 });
 
 test('all configured endpoints receive ordered new plans through real intake and mocked fal submission', async t => {

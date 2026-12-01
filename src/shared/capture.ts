@@ -80,7 +80,21 @@ export interface CaptureStatus extends StartReceipt {
 /** The saved description/thumbnail/demo are display material. Only generation
  * contains future model inputs; a P2V demo is never a generation input. */
 export const MAX_PHOTO_BYTES = 20 * 1024 * 1024;
+/** Immutable local assets prepared when a multiV2V slot is saved. */
+export interface PreparedComposition {
+  width: number;
+  height: number;
+  introFrames: number;
+  middleFrames: number;
+  outroFrames: number;
+  introId?: string;
+  outroId?: string;
+  watermarkId?: string;
+  musicId?: string;
+  sourceAudioId?: string;
+}
 export interface SlotSnapshot {
+  preparedComposition?: PreparedComposition;
   comment?: string;
   captureSettings?: CaptureSettings;
   /** Only manual tests retain their immutable source for retry; never a model input. */

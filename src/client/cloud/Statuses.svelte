@@ -165,7 +165,7 @@
                 <a href={'/requests?date=' + row.date + '&session=' + row.id}>Запросы и материалы генерации № {row.number}</a>
               {/if}
               <ol>{#each history.entries as entry (entry.id)}
-                <li><time datetime={entry.at}>{clock.format(new Date(entry.at))}</time><div>{entry.label}
+                <li><time datetime={entry.at}>{clock.format(new Date(entry.at))}</time><div class:duration-notice={entry.event === 'duration_mismatch'}>{entry.label}
                   {#if entry.repeats > 1} · ×{entry.repeats}, до {clock.format(new Date(entry.lastAt))}{/if}
                   {#if entry.detail.profile}<small>Профиль {entry.detail.profile}</small>{/if}
                   {#if entry.detail.code}<small>{entry.detail.code}</small>{/if}
@@ -218,6 +218,7 @@
   .problem .track {height:11px}.problem .track i {background:#ff233e}
   .step {grid-column:1 / -1;font-size:.92rem;font-weight:500;overflow-wrap:anywhere}
   .chevron {grid-area:1 / 3;color:var(--muted);font-size:1.15rem}
+  .duration-notice {color:light-dark(#a51a65,#ff91cc);font-weight:600}
   .history {padding:12px 14px 18px;border-top:1px solid var(--line);overflow-wrap:anywhere}
   ol {padding:0;list-style:none} ol > li {display:grid;grid-template-columns:auto 1fr;gap:10px;padding:4px 0}
   small {display:block} time,.when {font-variant-numeric:tabular-nums}

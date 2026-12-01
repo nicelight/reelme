@@ -42,7 +42,7 @@ export function openDatabase(dataDir: string) {
       media_id TEXT PRIMARY KEY REFERENCES slot_media(id) ON DELETE CASCADE
     );
     CREATE TABLE IF NOT EXISTS slots (
-      id TEXT PRIMARY KEY, config TEXT NOT NULL, prompt_history TEXT NOT NULL DEFAULT '[]'
+      id TEXT PRIMARY KEY, config TEXT NOT NULL, prompt_history TEXT NOT NULL DEFAULT '[]', prepared TEXT
     );
     CREATE TABLE IF NOT EXISTS events (
       date TEXT PRIMARY KEY, next_number INTEGER NOT NULL CHECK(next_number >= 1)
@@ -90,6 +90,9 @@ export function openDatabase(dataDir: string) {
     db.exec('ALTER TABLE slots ADD COLUMN deleted INTEGER NOT NULL DEFAULT 0');
   }
   db.transaction(() => {
+    if (!db.prepare("SELECT 1 FROM pragma_table_info('slots') WHERE name='prepared'").get()) {
+      db.exec('ALTER TABLE slots ADD COLUMN prepared TEXT');
+    }
     if (!db.prepare("SELECT 1 FROM pragma_table_info('slots') WHERE name='prompt_history'").get()) {
       db.exec("ALTER TABLE slots ADD COLUMN prompt_history TEXT NOT NULL DEFAULT '[]'");
     }

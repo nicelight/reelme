@@ -8,7 +8,7 @@
    * processing remain outside this editor. Source: docs/slot-setup/matrix.md. */
   import { onMount } from 'svelte';
   import { compactStoryTitle } from '../../shared/capture';
-  import { models, modelName, blankSlot, slotSchema, videoProblem } from '../../shared/scenarios';
+  import { isVideoMode, models, modelName, blankSlot, slotSchema, videoProblem } from '../../shared/scenarios';
   import type { Media, Slot, SlotInput } from '../../shared/scenarios';
   import { api, ApiError, mediaUrl } from './api';
   import FinishEvent from './FinishEvent.svelte';
@@ -74,13 +74,19 @@
     ? validation.error.issues.map(issue => {
         if (issue.path[0] === 'thumbnailId') return 'Добавьте изображение сюжета.';
         if (issue.path[0] === 'description') return 'Введите описание сюжета (до 5000 символов).';
+        if (issue.path[0] === 'composition') {
+          if (issue.path[1] === 'margin') return 'Отступ водяного знака должен быть целым числом от 0 до 4096 px.';
+          if (issue.path[1] === 'watermarkHeightPercent') return 'Высота знака должна быть от 1 до 100% высоты видео.';
+          if (issue.path[1] === 'opacity') return 'Укажите непрозрачность водяного знака от 0 до 100%.';
+          if (issue.path[1] === 'volumes') return 'Укажите громкость музыки для каждого фрагмента от 0 до 100%.';
+        }
         return issue.message;
       }) : []);
   const photoCaches = new Map<string, Record<string, string>>();
   let theme = $state<'light' | 'dark'>('dark');
   const currentModel = $derived(models.find(model => model.id === draft.model));
   const dirty = $derived(JSON.stringify(draft) !== baseline);
-  const sourceProblem = $derived(currentModel && videoMedia && draft.mode === 'V2V' ? videoProblem(currentModel, videoMedia) : undefined);
+  const sourceProblem = $derived(currentModel && videoMedia && isVideoMode(draft.mode) ? videoProblem(currentModel, videoMedia) : undefined);
   const formDisabled = $derived(busy || uploads > 0);
 
   function fail(value: unknown) {
@@ -260,7 +266,7 @@
     <section class="editor" aria-label="Редактор сюжета">
       <div class="editor-heading"><div class="editor-title"><h2>{selectedId ? 'Настройка сюжета' : 'Новый сюжет'}</h2>{#if draft.simulateGeneration}<div class="testing-warning" role="status"><strong>Тестирование!</strong><p>отключите тесты чтобы слот заработал</p></div>{/if}</div><span class="save-status">{dirty ? 'Есть изменения' : selectedId ? 'Сохранено' : 'Черновик'}</span></div>
       <EditorForm onsubmit={save} disabled={formDisabled || !editorCanSave} {saving} {error} {notice} validation={validationMessages}
-        hint={uploads ? 'Проверяем материалы…' : editorCanSave && draft.mode === 'V2V' && !draft.videoId
+        hint={saving && draft.mode === 'multiV2V' && draft.videoId ? 'Готовим материалы для монтажа…' : uploads ? 'Проверяем материалы…' : editorCanSave && isVideoMode(draft.mode) && !draft.videoId
           ? 'Без исходного видео сюжет сохранится как черновик и не появится в выборе гостей.'
           : !editorCanSave ? 'Для сохранения зафиксируйте параметры и подготовьте промпт.' : ''}>
         {#key slotSelection}

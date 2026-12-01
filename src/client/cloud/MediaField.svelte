@@ -8,8 +8,8 @@
   import { api, ApiError, mediaUrl } from './api';
   import { MAX_PHOTO_BYTES } from '../../shared/capture';
   import { MAX_VIDEO_UPLOAD_MB, MAX_VIDEO_UPLOAD_BYTES, videoUploadLimitMessage, type Media } from '../../shared/scenarios';
-  let { label, buttonLabel, kind, id, hint = '', optional = false, jpegOnly = false, onUploaded, onRemove, onError, onBusy }: {
-    label: string; buttonLabel?: string; kind: 'image' | 'video'; id?: string; hint?: string; optional?: boolean; jpegOnly?: boolean;
+  let { label, buttonLabel, kind, id, hint = '', optional = false, jpegOnly = false, mp4Only = false, onUploaded, onRemove, onError, onBusy }: {
+    label: string; buttonLabel?: string; kind: Media['kind']; id?: string; hint?: string; optional?: boolean; jpegOnly?: boolean; mp4Only?: boolean;
     onUploaded: (media: Media) => void; onRemove?: () => void;
     onError: (error: unknown) => void; onBusy: (busy: boolean) => void;
   } = $props();
@@ -17,7 +17,7 @@
   let uploadError = $state('');
   const inEditor = reportEditorIssues(() => [uploadError ? `${label} — ${uploadError}` : undefined]);
   const inputId = $props.id();
-  const accept = $derived(jpegOnly ? 'image/jpeg,.jpg,.jpeg' : kind === 'image' ? 'image/jpeg,image/png,image/webp' : 'video/mp4,video/quicktime,.mov');
+  const accept = $derived(jpegOnly ? 'image/jpeg,.jpg,.jpeg' : kind === 'image' ? 'image/jpeg,image/png,image/webp' : kind === 'audio' ? 'audio/mpeg,audio/wav,audio/x-wav,.mp3,.wav' : mp4Only ? 'video/mp4,.mp4' : 'video/mp4,video/quicktime,.mov');
   const uploadHint = $derived(kind === 'image' && !jpegOnly
     ? `${hint ? `${hint} ` : ''}JPEG, PNG или WebP.`
     : kind === 'video' ? `${hint} До ${MAX_VIDEO_UPLOAD_MB} МБ.`.trim() : hint);
@@ -32,9 +32,10 @@
     uploading = true; onBusy(true);
     try {
       if (jpegOnly && (file.type !== 'image/jpeg' || file.size > MAX_PHOTO_BYTES)) throw new Error('Выберите JPEG до 20 MiB.');
+      if (mp4Only && file.type !== 'video/mp4') throw new Error('Выберите видео в формате MP4.');
       const body = new FormData(); body.append('file', file);
       const media = await api<Media>('/admin/slot-media', { method: 'POST', body });
-      if (media.kind !== kind) throw new Error(kind === 'image' ? 'Выберите изображение.' : 'Выберите видео.');
+      if (media.kind !== kind) throw new Error(kind === 'image' ? 'Выберите изображение.' : kind === 'audio' ? 'Выберите аудиофайл.' : 'Выберите видео.');
       onUploaded(media);
     } catch (error) {
       if (!inEditor || (error instanceof ApiError && error.status === 401)) onError(error);
@@ -47,7 +48,9 @@
 <div class="media-field">
   {#if !buttonLabel}<label for={inputId} class="field-label">{label}{#if optional}<span class="optional">необязательно</span>{/if}</label>{/if}
   {#if !buttonLabel && uploadHint}<p class="hint" id={`${inputId}-hint`}>{uploadHint}</p>{/if}
-  {#if id}
+  {#if id && kind === 'audio'}
+    <audio src={mediaUrl(id)} controls preload="metadata" aria-label={label}></audio>
+  {:else if id}
     <div class:video-preview={kind === 'video'} class="media-preview">
       {#if kind === 'image'}
         <img src={mediaUrl(id)} alt={label} />
@@ -67,3 +70,7 @@
   {#if uploading}<ServerUploadStatus />{/if}
   {#if uploadError}<p class="error" role={inEditor ? undefined : 'alert'}>{uploadError}</p>{/if}
 </div>
+
+<style>
+  audio { display:block; max-width:100%; margin:12px 0; }
+</style>
