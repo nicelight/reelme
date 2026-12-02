@@ -10,7 +10,7 @@ test('администратор сохраняет и вновь открыва
   const dataDir = await mkdtemp(join(tmpdir(), 'photoprint-editor-'));
   const server = await photoProcess(dataDir);
   try {
-    await page.goto(server.origin + '/admin');
+    await page.goto(server.origin + '/photo/admin');
     await page.getByLabel('Логин', { exact: true }).fill('admin');
     await page.getByLabel('Пароль', { exact: true }).fill(server.adminPassword);
     await page.getByRole('button', { name: 'Войти' }).click();
@@ -26,7 +26,7 @@ test('администратор сохраняет и вновь открыва
       name: 'style.png', mimeType: 'image/png', buffer: await image.png().toBuffer(),
     });
     const saved = page.waitForResponse(response =>
-      response.url().endsWith('/api/admin/slots') && response.request().method() === 'POST');
+      response.url().endsWith('/photo/api/admin/slots') && response.request().method() === 'POST');
     await page.getByRole('button', { name: 'Сохранить', exact: true }).click();
     expect((await saved).status()).toBe(201);
     await page.reload();
@@ -34,7 +34,7 @@ test('администратор сохраняет и вновь открыва
     await expect(page.getByLabel('Название сюжета', { exact: true })).toHaveValue(title);
     await expect(page.getByLabel('Промпт', { exact: true })).toHaveValue('Сохранить выражение лица');
     await expect(page.getByLabel('Показывать в каталоге')).not.toBeChecked();
-    const previews = page.locator('img[src*="/api/admin/slot-media/"]');
+    const previews = page.locator('img[src*="/photo/api/admin/slot-media/"]');
     await expect(previews).toHaveCount(2);
     await expect.poll(() => previews.evaluateAll(images => images.every(image =>
       image instanceof HTMLImageElement && image.complete && image.naturalWidth === 32))).toBe(true);

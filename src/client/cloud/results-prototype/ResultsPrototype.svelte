@@ -1,7 +1,7 @@
 <script lang="ts">
   // Throwaway visual experiment. No API, camera, persistence, or real receive links.
   import { onMount } from 'svelte';
-  import egg from './assets/egg.png';
+  import egg from '../../../../packages/results-display/egg.png';
   import portraits from './assets/portraits.png';
   import qrData from './qr.json';
   import './assets/fonts.css';

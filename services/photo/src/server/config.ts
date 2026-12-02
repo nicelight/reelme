@@ -1,11 +1,38 @@
 // Photo reads only its own installation settings, even when run from the shared checkout.
+import { z } from 'zod';
 import { resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+export const defaultCaptureSettings = { photoMaxEdge: 0 as 0 | 1024 | 2048, rotateWebUsb180: false };
+export interface PhotoSmtpConfig {
+  host: string;
+  port: number;
+  user: string;
+  password: string;
+  from: string;
+}
+
+function readPhotoSmtp(env: NodeJS.ProcessEnv): PhotoSmtpConfig | undefined {
+  if (!['HOST','PORT','USER','PASSWORD','FROM'].some(key => env['PHOTO_SMTP_' + key]?.trim())) return;
+  const host = env.PHOTO_SMTP_HOST?.trim();
+  const port = Number(env.PHOTO_SMTP_PORT || 465);
+  const user = env.PHOTO_SMTP_USER?.trim();
+  const password = env.PHOTO_SMTP_PASSWORD;
+  const from = env.PHOTO_SMTP_FROM?.trim();
+  if (!host || /[\s/:]/.test(host) || !Number.isInteger(port) || port < 1 || port > 65535 ||
+      !user || !password || !from || !z.email().safeParse(from).success) {
+    process.emitWarning('Почта Photo отключена. Проверьте PHOTO_SMTP_HOST, PORT, USER, PASSWORD и FROM.');
+    return;
+  }
+  return {host,port,user,password,from};
+}
+
 export interface PhotoConfig {
   dataDir: string;
   origin: string;
   port: number;
   host: string;
+  smtp?: PhotoSmtpConfig;
+  captureSettings?: typeof defaultCaptureSettings;
 }
 export function readPhotoConfig(): PhotoConfig {
   const env = process.env;
@@ -22,5 +49,9 @@ export function readPhotoConfig(): PhotoConfig {
   if (dataDir === dist || dataDir.startsWith(dist+sep) || dist.startsWith(dataDir+sep)) {
     throw new Error('PHOTO_DATA_DIR должен находиться отдельно от сборки');
   }
-  return { dataDir, origin: url.origin, port, host: env.PHOTO_HOST || '127.0.0.1' };
+  const edge = Number(env.PHOTO_MAX_EDGE ?? 0);
+  if (edge !== 0 && edge !== 1024 && edge !== 2048) throw new Error('PHOTO_MAX_EDGE должен быть 0, 1024 или 2048');
+  const rotate = env.PHOTO_ROTATE_180 ?? 'false';
+  if (rotate !== 'true' && rotate !== 'false') throw new Error('PHOTO_ROTATE_180 должен быть true или false');
+  return { dataDir, smtp: readPhotoSmtp(env), captureSettings: { photoMaxEdge: edge, rotateWebUsb180: rotate === 'true' }, origin: url.origin, port, host: env.PHOTO_HOST || '127.0.0.1' };
 }

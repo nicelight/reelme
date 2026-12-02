@@ -1,17 +1,15 @@
 <script lang="ts">
-  import Wordmark from '../../brand/Wordmark.svelte';
   /** Renders fixed page snapshots and eight status slots. Actions belong to the
    * selected history. The QR holds its decoded image through page changes. */
   import { tick, untrack } from 'svelte';
   import { flip } from 'svelte/animate';
   import { MediaQuery } from 'svelte/reactivity';
-  import egg from '../results-prototype/assets/egg.png';
-  import '../results-prototype/assets/fonts.css';
+  import egg from './egg.png';
   import { ribbonLight, rimWave, revealSize } from './motion';
-  import type { DisplaySession } from '../../../shared/display';
+  import type { DisplaySession } from './types';
   import type { ResultPhase } from './state';
-  let { cells, phase, hatchId, page, pageCount, pageVersion, entering, hasPrevious, isLatest, reduced, resourcesReady, error, sessions, progress, completedIds, loadStates = {}, displayEventKey, hiddenIds, onhide, getQr, onqrchange, onturnpage, viewHref } : {
-    cells: (string | null)[]; phase: ResultPhase; hatchId: string | null; page: number; pageCount: number; pageVersion: number;
+  let { medium, logo, cells, phase, hatchId, page, pageCount, pageVersion, entering, hasPrevious, isLatest, reduced, resourcesReady, error, sessions, progress, completedIds, loadStates = {}, displayEventKey, hiddenIds, onhide, getQr, onqrchange, onturnpage, viewHref } : {
+    medium: 'фото' | 'видео'; logo: string; cells: (string | null)[]; phase: ResultPhase; hatchId: string | null; page: number; pageCount: number; pageVersion: number;
     entering: boolean; hasPrevious: boolean; isLatest: boolean; reduced: boolean; resourcesReady: boolean;
     error: string; sessions: Record<string, DisplaySession>; progress: (DisplaySession | null)[]; completedIds: string[];
     loadStates?: Record<string, 'delayed' | 'deprecated'>;
@@ -53,7 +51,7 @@
     if (image) select(item, image);
   }
   function attachQr(node: HTMLElement, image: HTMLImageElement) {
-    image.alt = 'QR для получения видео';
+    image.alt = 'QR для получения ' + medium;
     node.append(image);
     return { destroy() { image.remove(); } };
   }
@@ -128,7 +126,7 @@
   <button type="button" onclick={() => bigQr(item)}>Большой QR</button>
   <button type="button" class="hide-action" onclick={() => select(item)}>Убрать с экрана</button>
 {/snippet}
-<svelte:head><title>ReelMe — ваши видео</title><link rel="preload" as="image" href={egg}/></svelte:head>
+<svelte:head><title>ReelMe — ваши {medium}</title><link rel="preload" as="image" href={egg}/></svelte:head>
 <div class="results-shell">
   <section class="screen" aria-label="Экран результатов ReelMe">
     <svg class="light-lines" viewBox="0 0 1600 900" preserveAspectRatio="none" aria-hidden="true">
@@ -151,10 +149,10 @@
           <button class="next-page" type="button" aria-label="Следующая страница результатов"
             title="Следующая страница результатов" disabled={entering || !!selected} onclick={() => onturnpage(1)}></button>
         {/if}
-        <button class="previous-page" type="button" aria-label="Предыдущая страница результатов" title="Предыдущая страница результатов" disabled={!hasPrevious || entering || !!selected} onclick={() => onturnpage(-1)}><Wordmark /></button>
+        <button class="previous-page" type="button" aria-label="Предыдущая страница результатов" title="Предыдущая страница результатов" disabled={!hasPrevious || entering || !!selected} onclick={() => onturnpage(-1)}><img class="reelme-wordmark" src={logo} alt="ReelMe" width="576" height="126" /></button>
       </div>
       {#if showProgress}
-        <div class="progress-panel" aria-label="Готовящиеся видео">
+        <div class="progress-panel" aria-label={'Готовящиеся ' + medium}>
           {#each Array.from({ length: 8 }) as _, index}
             {@const item = progress[index]}
             {#if item}
@@ -192,14 +190,14 @@
                   aria-expanded={menu?.id === item.id} onfocus={() => openMenu(item.id, index)} onclick={event => activateMenu(event, item.id, index)}></button>
               {/if}
               <div class="card-photo">
-                <img class="portrait" src={item.card.frameUrl} alt={`Первый снимок фотосессии № ${item.number}`} loading="eager" />
+                <img class="portrait" src={item.card.frameUrl} alt={`${medium === 'фото' ? 'Обработанное фото' : 'Первый снимок фотосессии'} № ${item.number}`} loading="eager" />
                 {#if menu?.id === item.id && menu.index === index && !compact.current}
                   <div class="card-actions" data-card-menu role="group" aria-label={`Действия истории № ${number(item.number)}`}>
                     {@render actions(item)}
                   </div>
                 {/if}
               </div>
-              <div class="receive"><h2><span>№</span> {number(item.number)}</h2><img class="qr" src={item.card.qrUrl} alt={`QR формы получения видео № ${item.number}`} loading="eager" /></div>
+              <div class="receive"><h2><span>№</span> {number(item.number)}</h2><img class="qr" src={item.card.qrUrl} alt={`QR формы получения ${medium} № ${item.number}`} loading="eager" /></div>
             </div>
             {#if hatching}
               <div class="egg-scene" class:shaking={phase === 'shake' || phase === 'bloom' || phase === 'reveal'} class:gone={phase === 'reveal'} aria-hidden="true"><div class="egg-floor"></div><div class="egg-art"><img src={egg} alt="" loading="eager" /></div></div>
@@ -247,6 +245,7 @@
   .screen { --rim:#fa80d0; --halo:rgba(250,92,190,.22); --glass:rgba(46,23,48,.8); width:min(100%,calc((100svh - var(--operator-chrome-height,0px) - 24px) * 16 / 9)); aspect-ratio:16/9; position:relative; overflow:hidden; container-type:inline-size; background:radial-gradient(ellipse at 2% 0%,#3d1b39 0%,transparent 31%),radial-gradient(ellipse at 99% 94%,#27112f 0%,transparent 40%),#0d0a13; isolation:isolate; }
   .light-lines { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; z-index:-1; }
   header { --header-inset:3.5cqw; position:absolute; top:2.5cqw; inset-inline:var(--header-inset); display:flex; align-items:flex-start; justify-content:space-between; }
+  .reelme-wordmark { display:inline-block; width:auto; height:1.24em; vertical-align:middle; }
   .brand { display:grid; grid-template-columns:minmax(var(--header-inset),max-content) auto; align-items:start; margin-left:calc(-1 * var(--header-inset)); font-size:1.8cqw; letter-spacing:.3cqw; font-weight:800; }
   .grid { position:absolute; inset:9cqw 3.5cqw 5.5cqw; display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); grid-template-rows:repeat(3,minmax(0,1fr)); gap:1.4cqw 2.3cqw; opacity:1; }
   .grid.entering { animation:page-arrival 700ms cubic-bezier(.23,1,.32,1) both; }

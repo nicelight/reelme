@@ -31,7 +31,7 @@ test('Muse uses the editor snapshot and bounded trusted PNG delivery', async () 
     if (url.endsWith('/abc')) return Response.json(result);
     return new Response(output);
   };
-  const image = {path:'img', url:'https://photo.example/provider-media/a', mime:'image/jpeg', width:100,height:100};
+  const image = {path:'img', url:'https://photo.example/photo/provider-media/a', mime:'image/jpeg', width:100,height:100};
   const input: ProviderInput = {slot, image, reference:null};
   const provider = createFalProvider(MUSE_MODEL, 'private-test-key', transport);
   assert.equal(await provider.submit(input), 'abc');
@@ -39,7 +39,7 @@ test('Muse uses the editor snapshot and bounded trusted PNG delivery', async () 
     image_urls: [image.url], output_format:'png', num_images:1, prompt:slot.prompt,
   });
   assert.equal(requests[0].url, 'https://queue.fal.run/meta/muse-image/edit');
-  const ref = {...image,url:'https://photo.example/provider-media/ref'};
+  const ref = {...image,url:'https://photo.example/photo/provider-media/ref'};
   await provider.submit({...input, slot:{...slot,parameters:{aspect_ratio:'2:3'}}, reference:ref});
   assert.deepEqual(JSON.parse(String(requests[1].init?.body)), {
     image_urls:[image.url,ref.url], aspect_ratio:'2:3', output_format:'png', num_images:1, prompt:slot.prompt,
@@ -92,7 +92,7 @@ test('one active photo, lost acknowledgement, persisted queue ID and file, inval
   try {
     const item=randomUUID(),slotId=randomUUID(),sourcePath=join('media',item+'.jpeg');
     await writeFile(join(dataDir,sourcePath),jpeg);
-    runtime.ctx.db.prepare('INSERT INTO slot_materials VALUES(?,?,?,?,?)').run(item,sourcePath,'image/jpeg',40,30);
+    runtime.ctx.db.prepare('INSERT INTO slot_materials(id,path,mime,width,height) VALUES(?,?,?,?,?)').run(item,sourcePath,'image/jpeg',40,30);
     runtime.ctx.db.prepare('INSERT INTO slots VALUES(?,?)').run(slotId,JSON.stringify({...slot,testPhotoId:item}));
     const one = startSession(runtime.ctx,slotId,randomUUID(),'manual_test').session.id;
     const two = startSession(runtime.ctx,slotId,randomUUID(),'manual_test').session.id;

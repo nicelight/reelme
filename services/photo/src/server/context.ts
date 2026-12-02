@@ -5,6 +5,7 @@ export interface PhotoContext {
   app: FastifyInstance;
   db: Database.Database;
   config: PhotoConfig;
+  now?: () => number;
   admin: preHandlerHookHandler;
   staff: preHandlerHookHandler;
   installation: preHandlerHookHandler;

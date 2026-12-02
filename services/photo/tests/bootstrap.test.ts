@@ -30,21 +30,26 @@ test('private Photo setup, authenticated slot editor, immutable materials and re
     }
 
     app = await createPhotoApp(config);
+    for (const videoPath of ['/', '/booth', '/admin', '/api/auth/session', '/api/catalog', '/api/admin/models',
+      '/cam-test-web-assets/v0.4.1/build/camera.js']) {
+      assert.equal((await app.inject(videoPath)).statusCode, 404, videoPath);
+    }
     async function login(username: string, password: string) {
       const response = await app!.inject({
-        method: 'POST', url: '/api/auth/login', headers: { origin: config.origin }, payload: { username, password },
+        method: 'POST', url: '/photo/api/auth/login', headers: { origin: config.origin }, payload: { username, password },
       });
       assert.ok(response.statusCode >= 200 && response.statusCode < 300, response.body);
       assert.ok(response.cookies[0]?.value, 'issued account cookie');
+      assert.equal(response.cookies[0].path, '/photo');
       const { name, value } = response.cookies[0];
       return { cookie: name + '=' + value, origin: config.origin };
     }
     const admin = await login('admin', credentials.adminPassword);
     const operator = await login('operator', credentials.operatorPassword);
-    assert.equal((await app.inject({ url: '/api/auth/session', headers: admin })).json().role, 'admin');
-    assert.equal((await app.inject({ url: '/api/admin/slots' })).statusCode, 401);
-    assert.equal((await app.inject({ url: '/api/admin/slots', headers: operator })).statusCode, 403);
-    const models = await app.inject({ url: '/api/admin/models', headers: admin });
+    assert.equal((await app.inject({ url: '/photo/api/auth/session', headers: admin })).json().role, 'admin');
+    assert.equal((await app.inject({ url: '/photo/api/admin/slots' })).statusCode, 401);
+    assert.equal((await app.inject({ url: '/photo/api/admin/slots', headers: operator })).statusCode, 403);
+    const models = await app.inject({ url: '/photo/api/admin/models', headers: admin });
     assert.ok(models.json().models.some((m: { id: string }) => m.id === 'meta/muse-image/edit'));
 
     async function upload(bytes: Buffer, mime: string, fileName: string) {
@@ -52,7 +57,7 @@ test('private Photo setup, authenticated slot editor, immutable materials and re
       form.append('file', new Blob([new Uint8Array(bytes)], { type: mime }), fileName);
       const encoded = new Response(form);
       return app!.inject({
-        method: 'POST', url: '/api/admin/slot-media',
+        method: 'POST', url: '/photo/api/admin/slot-media',
         headers: { ...admin, 'content-type': encoded.headers.get('content-type')! },
         payload: Buffer.from(await encoded.arrayBuffer()),
       });
@@ -70,10 +75,10 @@ test('private Photo setup, authenticated slot editor, immutable materials and re
       visible: false, prompt: ' Сохранить лицо. ', parameters: { aspect_ratio: 'auto' },
       coverId: null, referenceId: null, testPhotoId: testImage.json().id,
     };
-    const create = await app.inject({ method: 'POST', url: '/api/admin/slots', headers: admin, payload: slot });
+    const create = await app.inject({ method: 'POST', url: '/photo/api/admin/slots', headers: admin, payload: slot });
     assert.equal(create.statusCode, 201, create.body);
     const id = create.json().id;
-    const url = '/api/admin/slots/' + id;
+    const url = '/photo/api/admin/slots/' + id;
     const update = (payload: typeof slot, headers = admin) => app!.inject({ method: 'PUT', url, payload, headers });
     const withReference = { ...slot, referenceId: reference.json().id };
     assert.equal((await update(withReference)).statusCode, 200);
@@ -81,7 +86,7 @@ test('private Photo setup, authenticated slot editor, immutable materials and re
     assert.equal((await update({ ...slot, testPhotoId: reference.json().id })).statusCode, 400);
     assert.equal((await update(slot, operator)).statusCode, 403);
     assert.equal((await update(slot, { ...admin, origin: 'https://unrelated.example' })).statusCode, 403);
-    const mediaUrl = '/api/admin/slot-media/' + testImage.json().id;
+    const mediaUrl = '/photo/api/admin/slot-media/' + testImage.json().id;
     assert.equal((await app.inject({ url: mediaUrl })).statusCode, 401);
     await app.close();
     app = undefined;
@@ -94,7 +99,7 @@ test('private Photo setup, authenticated slot editor, immutable materials and re
     assert.equal(loaded.statusCode, 200);
     assert.deepEqual(loaded.json(), { ...withReference, id });
     assert.deepEqual((await app.inject({ url: mediaUrl, headers: afterRestart })).rawPayload, jpeg);
-    const persistedReference = await app.inject({ url: '/api/admin/slot-media/' + withReference.referenceId, headers: afterRestart });
+    const persistedReference = await app.inject({ url: '/photo/api/admin/slot-media/' + withReference.referenceId, headers: afterRestart });
     assert.deepEqual(persistedReference.rawPayload, png);
   } finally {
     await app?.close();

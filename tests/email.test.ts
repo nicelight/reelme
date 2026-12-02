@@ -12,13 +12,16 @@ import { preparedSession } from './receive-fixture.js';
 import { videoBytes } from './helpers.js';
 import { attachedBytes, mailText, smtpFixture } from './email-smtp.js';
 
+// Match the event date seeded by preparedSession through every simulated restart.
+const eventNow = () => Date.UTC(2026, 10, 14, 10);
+
 async function fixture(t: test.TestContext) {
   const root = await mkdtemp(join(tmpdir(), 'reelme-email-'));
   const config = { dataDir: join(root, 'data'), clientDir: join(root, 'client'), origin: 'https://reelme.test', host: '127.0.0.1', port: 3000 };
   await mkdir(config.clientDir); await writeFile(join(config.clientDir, 'index.html'), '<html>Test</html>');
   const bytes = await videoBytes(root, 1); const session = await preparedSession(config.dataDir, bytes);
   const db = openDatabase(config.dataDir); await publishReady(db, config.dataDir, session.id, config.origin);
-  const smtp = await smtpFixture(); const app = await createApp(config); await app.ready();
+  const smtp = await smtpFixture(); const app = await createApp(config, { now: eventNow }); await app.ready();
   let now = 100; let attempts = 0;
   const worker = createEmailWorker(db, config.dataDir, config.origin, app.log, { from: 'sender@example.test', transport: {
     async sendMail(message) { attempts++; return smtp.transport.sendMail(message); },
@@ -117,12 +120,12 @@ test('authentication, connection and lost DATA acknowledgement never trigger fal
 test('restart processes saved pending, quarantines sending, and preserves confirmed time/files/ready', async t => {
   const f = await fixture(t); await f.post(); const confirmed = f.row().email_confirmed_at;
   await f.app.close();
-  const app = await createApp(f.config, { email: { from: 'sender@example.test', transport: f.smtp.transport, intervalMs: 20 } });
+  const app = await createApp(f.config, { now: eventNow, email: { from: 'sender@example.test', transport: f.smtp.transport, intervalMs: 20 } });
   await app.ready();
   for (let i = 0; i < 100 && f.row().email_state !== 'sent'; i++) await new Promise(r => setTimeout(r, 20));
   assert.equal(f.row().email_state, 'sent'); await app.close();
   f.db.prepare("UPDATE session_delivery SET email_state='sending',sent_at=NULL WHERE session_id=?").run(f.session.id);
-  const restarted = await createApp(f.config, { email: { from: 'sender@example.test', transport: f.smtp.transport, intervalMs: 20 } });
+  const restarted = await createApp(f.config, { now: eventNow, email: { from: 'sender@example.test', transport: f.smtp.transport, intervalMs: 20 } });
   await restarted.ready();
   assert.equal(f.row().email_state, 'failed'); assert.equal(f.row().email_error, 'EMAIL_UNCERTAIN');
   await new Promise(r => setTimeout(r, 80)); assert.equal(f.smtp.messages.length, 1);

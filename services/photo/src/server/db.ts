@@ -3,6 +3,8 @@ import Database from 'better-sqlite3';
 import { mkdirSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { initSessions } from './sessions/store.js';
+import { initGallery } from './sessions/gallery.js';
+import { initDelivery } from './sessions/delivery.js';
 import { initSlots } from './slots.js';
 
 export function openPhotoDatabase(dir: string) {
@@ -24,6 +26,8 @@ export function openPhotoDatabase(dir: string) {
       `);
       initSlots(db);
       initSessions(db);
+      initDelivery(db);
+      initGallery(db);
     })();
   } catch (error) { db.close(); throw error; }
   return db;

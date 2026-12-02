@@ -1,9 +1,9 @@
 /** Owns the editor's SQLite rows and immutable input media. A slot update
  * replaces only its configuration; earlier sessions may still hold old IDs. */
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { createReadStream, existsSync } from 'node:fs';
-import { open, rm } from 'node:fs/promises';
-import { join } from 'node:path';
+import { mkdir, open, rm } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
 import type Database from 'better-sqlite3';
 import type { FastifyRequest } from 'fastify';
 import sharp from 'sharp';
@@ -52,6 +52,10 @@ export function readSlot(db: Database.Database, id: string): PhotoSlot | undefin
   return row && parseSlot(row);
 }
 
+function readEditorMaterial(db: Database.Database, id: string) {
+  return db.prepare<[string], Material>('SELECT * FROM slot_materials WHERE id=? AND owner_session_id IS NULL').get(id);
+}
+
 export function validateSlot(ctx: PhotoContext, input: unknown): SlotConfig {
   const result = slotConfigSchema.safeParse(input);
   if (!result.success) throw httpError(400, 'Проверьте описание, промпт, материалы и параметры модели');
@@ -59,7 +63,7 @@ export function validateSlot(ctx: PhotoContext, input: unknown): SlotConfig {
   for (const key of ['coverId', 'referenceId', 'testPhotoId'] as const) {
     const id = slot[key];
     if (id === null) continue;
-    const material = readMaterial(ctx.db, id);
+    const material = readEditorMaterial(ctx.db, id);
     if (!material || !existsSync(join(ctx.config.dataDir, material.path))) {
       throw httpError(400, 'Материал слота недоступен');
     }
@@ -98,31 +102,49 @@ async function inspect(bytes: Buffer) {
   }
 }
 
+/** Write a fresh immutable file before publishing its metadata in the caller's transaction. */
+export async function storeUpload(dataDir: string, request: FastifyRequest, sessionId?: string): Promise<Material & {sha256: string | null}> {
+  const bytes = await readUpload(request);
+  const { extension, ...info } = await inspect(bytes);
+  if (sessionId && info.mime !== 'image/jpeg') throw httpError(400, 'Для съёмки нужен JPEG');
+  const id = randomUUID();
+  const path = sessionId ? join('media', 'captures', sessionId, id + '.jpeg') : join('media', id + '.' + extension);
+  const absolute = join(dataDir, path);
+  if (sessionId) await mkdir(dirname(absolute), { recursive: true, mode: 0o700 });
+  const output = await open(absolute, 'wx', 0o600);
+  try {
+    try { await output.writeFile(bytes); } finally { await output.close(); }
+  } catch (err) {
+    await rm(absolute, { force: true });
+    throw err;
+  }
+  return { id, path, ...info, sha256: sessionId ? createHash('sha256').update(bytes).digest('hex') : null };
+}
+
+export function insertMaterial(db: Database.Database, media: Material, owner: string | null) {
+  db.prepare('INSERT INTO slot_materials(id,path,mime,width,height,owner_session_id) VALUES(?,?,?,?,?,?)')
+    .run(media.id, media.path, media.mime, media.width, media.height, owner);
+}
+
 export function registerSlots(ctx: PhotoContext) {
   const { app, db, admin, config } = ctx;
   const options = { preHandler: admin };
   app.get('/api/admin/models', options, async () => ({ models: photoModels }));
 
   app.post('/api/admin/slot-media', options, async (request, reply) => {
-    const bytes = await readUpload(request);
-    const { extension, ...info } = await inspect(bytes);
-    const id = randomUUID();
-    const path = join('media', id + '.' + extension);
-    const absolute = join(config.dataDir, path);
-    const output = await open(absolute, 'wx', 0o600);
+    const material = await storeUpload(config.dataDir, request);
     try {
-      try { await output.writeFile(bytes); } finally { await output.close(); }
-      db.prepare('INSERT INTO slot_materials(id,path,mime,width,height) VALUES (?,?,?,?,?)')
-        .run(id, path, info.mime, info.width, info.height);
+      insertMaterial(db, material, null);
     } catch (err) {
-      await rm(absolute, { force: true });
+      await rm(join(config.dataDir, material.path), { force: true });
       throw err;
     }
-    return reply.code(201).send({ id, ...info });
+    const { id, mime, width, height } = material;
+    return reply.code(201).send({ id, mime, width, height });
   });
 
   app.get<{ Params: {id: string} }>('/api/admin/slot-media/:id', options, async (request, reply) => {
-    const media = readMaterial(db, request.params.id);
+    const media = readEditorMaterial(db, request.params.id);
     if (!media || !existsSync(join(config.dataDir, media.path))) throw httpError(404, 'Материал не найден');
     return reply.type(media.mime).header('Content-Disposition', 'inline').header('Cache-Control', 'private, no-store')
       .send(createReadStream(join(config.dataDir, media.path)));

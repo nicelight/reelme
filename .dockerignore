@@ -18,3 +18,8 @@
 
 !WebServer/
 !WebServer/reelme.html
+!packages/
+!packages/canon-webusb/
+!packages/canon-webusb/**
+!packages/results-display/
+!packages/results-display/**

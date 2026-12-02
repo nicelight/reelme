@@ -1,11 +1,13 @@
 <script lang="ts">
-  /** A run belongs to one saved slot. Keep its start key across an uncertain POST,
-   * and resume only the acknowledged session when the editor is reopened. */
+  /** An uncertain paid POST keeps the exact draft and start key from the click.
+   * Once a session is acknowledged, refresh only that session's status. */
   import { onMount } from 'svelte';
+  import type { SlotConfig } from '../../shared/slots';
+  import { FLUX_MIN_INPUT_SIDE } from '../../shared/models';
   import { api, ApiError, errorMessage, jsonRequest } from './api';
 
-  let { slotId, hasTestPhoto, dirty, busy }: {
-    slotId: string; hasTestPhoto: boolean; dirty: boolean; busy: boolean
+  let { slotId, draft, dirty, busy }: {
+    slotId: string; draft: SlotConfig; dirty: boolean; busy: boolean
   } = $props();
 
   type Result = {mime: string; url: string};
@@ -13,7 +15,8 @@
     sessionId: string; state: 'submit_pending' | 'observing' | 'preparing' | 'ready' | 'failed';
     result: Result | null; errorCode: string | null;
   };
-  type Run = {startRequestId: string; sessionId?: string};
+  type Start = {startRequestId: string; draft?: SlotConfig};
+  type Run = Start & {sessionId?: string};
   const labels: Record<Status['state'], string> = {
     submit_pending: 'Тест в очереди', observing: 'Модель обрабатывает снимок',
     preparing: 'Подготовка файла', ready: 'Обработка завершена', failed: 'Обработка завершилась ошибкой'
@@ -24,7 +27,7 @@
   let error = $state('');
   let loading = $state(true);
   let sending = $state(false);
-  const base = $derived('/api/admin/slots/' + encodeURIComponent(slotId));
+  const base = $derived('/photo/api/admin/slots/' + encodeURIComponent(slotId));
   const storageKey = $derived('photo:slot-test:' + slotId);
   const controller = new AbortController();
   let timer: ReturnType<typeof setTimeout>;
@@ -40,7 +43,8 @@
     status = labels[update.state];
     if (update.state === 'ready' || update.state === 'failed') {
       result = update.result;
-      if (update.errorCode) error = update.errorCode;
+      if (update.errorCode === 'FLUX_INPUT_TOO_SMALL') error = 'Для FLUX 3 обе стороны тестового снимка и референса должны быть не меньше ' + FLUX_MIN_INPUT_SIDE + ' px.';
+      else if (update.errorCode) error = update.errorCode;
       remember(null);
       return;
     }
@@ -71,16 +75,20 @@
     result = null;
     status = 'Отправка теста…';
     try {
-      const request = run ?? {startRequestId: crypto.randomUUID()};
+      const request: Start = run ?? {
+        startRequestId: crypto.randomUUID(),
+        ...(dirty ? {draft: $state.snapshot(draft)} : {}),
+      };
+      // Persistence precedes the POST. Subsequent field edits never change this payload.
       remember(request);
       const update = await api<Status>(base + '/test-generations', {
-        ...jsonRequest('POST', {startRequestId: request.startRequestId}), signal: controller.signal
+        ...jsonRequest('POST', request), signal: controller.signal
       });
       if (!controller.signal.aborted) accept(update);
     } catch (reason) {
       if (controller.signal.aborted) return;
       error = errorMessage(reason);
-      if (reason instanceof ApiError && [400, 401, 403, 404, 409].includes(reason.status)) {
+      if (reason instanceof ApiError && [400, 404, 409].includes(reason.status)) {
         remember(null);
         status = 'Не удалось запустить тест';
       } else {
@@ -119,12 +127,13 @@
 
 <section class="slot-test" aria-label="Тест фотослота">
   <h2>Тест фотослота</h2>
-  {#if !run && !hasTestPhoto}<p>Для теста сохраните слот с тестовым JPEG.</p>
-  {:else if !run && dirty}<p>Для теста сохраните изменения слота.</p>{/if}
+  {#if !run && !draft.testPhotoId}<p>Добавьте тестовый JPEG для запуска.</p>{/if}
   {#if run && !run.sessionId}
     <button type="button" disabled={loading || sending || busy} onclick={submit}>{sending ? 'Отправка…' : 'Повторить запрос'}</button>
   {:else}
-    <button type="button" disabled={loading || sending || busy || !!run || dirty || !hasTestPhoto} onclick={submit}>Запустить платный тест</button>
+    <button type="button" disabled={loading || sending || busy || !!run || !draft.testPhotoId} onclick={submit}>
+      {dirty ? 'Запустить платный тест черновика' : 'Запустить платный тест'}
+    </button>
   {/if}
   {#if status}<p role="status">{status}</p>{/if}
   {#if error}<p class="error" role="alert">{error}</p>{/if}

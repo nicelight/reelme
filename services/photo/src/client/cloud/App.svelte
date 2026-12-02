@@ -1,10 +1,14 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import Results from './Results.svelte';
+  import Archive from './Archive.svelte';
   import SlotEditor from './SlotEditor.svelte';
   import { api, ApiError, errorMessage, jsonRequest } from './api';
   import logo from './assets/reelme.svg';
 
   type Role = 'admin' | 'operator' | null;
+  const archivePage = location.pathname === '/photo/operator';
+  const resultsPage = location.pathname === '/photo/results';
   let role = $state<Role>(null);
   let loading = $state(true);
   let pending = $state(false);
@@ -17,7 +21,7 @@
 
   onMount(() => {
     light = localStorage.getItem('photo-theme') === 'light';
-    void api<{role: Role}>('/api/auth/session')
+    void api<{role: Role}>('/photo/api/auth/session')
       .then(session => { role = session.role; })
       .catch(reason => {
         if (!(reason instanceof ApiError && reason.status === 401)) error = errorMessage(reason);
@@ -31,7 +35,7 @@
     pending = true;
     error = '';
     try {
-      const session = await api<{role: Role}>('/api/auth/login', jsonRequest('POST', {username, password}));
+      const session = await api<{role: Role}>('/photo/api/auth/login', jsonRequest('POST', {username, password}));
       password = '';
       role = session.role;
     } catch (reason) {
@@ -44,7 +48,7 @@
     pending = true;
     error = '';
     try {
-      await api('/api/auth/logout', {method: 'POST'});
+      await api('/photo/api/auth/logout', {method: 'POST'});
       role = null;
       dirty = false;
       editingBusy = false;
@@ -70,20 +74,31 @@
       <button class="primary" disabled={pending}>{pending ? 'Входим…' : 'Войти'}</button>
     </form>
   </main>
+{:else if resultsPage}
+  <Results onunauthorized={() => { role = null; error = 'Войдите в Photo ещё раз.'; }}/>
 {:else}
   <div class="shell" class:light>
     <header class="topbar">
       <div class="wordmark"><img src={logo} alt="ReelMe"><span>Photo</span></div>
       <div class="toolbar">
+        {#if role === 'admin'}
+          {#if archivePage}<a href="/photo/admin">Фотослоты</a>
+          {:else}<a href="/photo/operator" target="_blank" rel="noopener">Фотоархив</a>{/if}
+        {/if}
+        <a href="/photo/results" target="_blank" rel="noopener">Экран результатов</a>
         <button class="quiet" onclick={toggleTheme}>{light ? 'Тёмная тема' : 'Светлая тема'}</button>
         <button class="quiet" disabled={pending || editingBusy} onclick={logout}>Выйти</button>
       </div>
     </header>
     {#if error}<p class="error" role="alert">{error}</p>{/if}
-    {#if role === 'admin'}
+    {#if role === 'admin' && !archivePage}
       <SlotEditor bind:dirty bind:busy={editingBusy} />
     {:else}
-      <main class="restricted"><h1>Фотослоты</h1><p>Для редактирования войдите как администратор.</p></main>
+      <Archive {role} onunauthorized={() => { role = null; error = 'Войдите в Photo ещё раз.'; }}/>
     {/if}
   </div>
 {/if}
+
+<style>
+  .toolbar a {color:var(--ink);text-underline-offset:.22em}
+</style>

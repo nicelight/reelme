@@ -1,7 +1,7 @@
 {
   "id": "TASK-055-T3-FT-008-W50",
   "title": "Обработать фото прямым запросом Gemini 2.5, Gemini 3 Pro и GPT Image 1.5",
-  "status": "planned",
+  "status": "done_for_prod",
   "wave": "W50",
   "feature": "FT-008",
   "tier": "T3",
@@ -50,5 +50,15 @@
     ".memory-bank/features/FT-008-photo-slot-test.md"
   ],
   "gates": [],
-  "verify": []
+  "verify": [
+    {
+      "date": "2026-12-02",
+      "result": "PASS",
+      "summary": "Три прямые модели доступны в редакторе. Проверка рабочих аккаунтов и результата реального вызова остаётся в TASK-060.",
+      "checks": [
+        "25/25 серверных тестов Photo; сборка и типы прошли. Chromium direct-models 1/1 провёл все три настройки через рабочий worker и выдал декодируемые JPEG и PNG.",
+        "Управляемый HTTP: NO_IMAGE, отказ, повреждение, MIME, retry при неизвестном результате и рестарт с готовым WebP без повторной генерации. Платных вызовов не было."
+      ]
+    }
+  ]
 }

@@ -13,17 +13,27 @@ export interface ProviderInput {
   reference: ProviderMaterial | null;
 }
 
+export interface QueueLinks {
+  statusUrl?: string;
+  responseUrl?: string;
+}
+export interface QueueReceipt extends QueueLinks {
+  requestId: string;
+}
+
+export type ProviderImage = Buffer | {bytes: Buffer; mime?: string};
+
 export interface QueueProvider {
   kind: 'queue';
   outputMime?: string;
-  submit(input: ProviderInput): Promise<string>;
-  poll(id: string): Promise<string | null>;
-  download(url: string): Promise<Buffer>;
+  submit(input: ProviderInput, stop?: AbortSignal): Promise<string | QueueReceipt>;
+  poll(id: string, links?: QueueLinks, stop?: AbortSignal): Promise<string | null>;
+  download(url: string, stop?: AbortSignal): Promise<ProviderImage>;
 }
 export interface DirectProvider {
   kind: 'direct';
   outputMime?: string;
-  generate(input: ProviderInput): Promise<Buffer>;
+  generate(input: ProviderInput): Promise<ProviderImage>;
 }
 export type PhotoProvider = QueueProvider | DirectProvider;
 
@@ -48,7 +58,8 @@ export async function readLimited(response: Response, limit: number): Promise<Bu
   const chunks: Uint8Array[] = [];
   let count = 0;
   try {
-    if (Number(response.headers.get('content-length')) > limit) throw new ProviderFailure('INVALID_RESULT');
+    const declared = response.headers.get('content-length');
+    if (declared !== null && (!/^\d+$/.test(declared) || Number(declared)>limit)) throw new ProviderFailure('INVALID_RESULT');
     for (;;) {
       const item = await reader.read();
       if (item.done) break;

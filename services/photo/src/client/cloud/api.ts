@@ -21,5 +21,5 @@ export function errorMessage(reason: unknown) {
 }
 
 export function mediaUrl(id: string) {
-  return '/api/admin/slot-media/' + encodeURIComponent(id);
+  return '/photo/api/admin/slot-media/' + encodeURIComponent(id);
 }

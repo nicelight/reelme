@@ -7,15 +7,16 @@ import { getSession, startSession, type PhotoSession } from './store.js';
 import { readMaterial } from '../slots.js';
 
 function status(s:PhotoSession) {
-  const result = s.state==='ready' ? {mime:s.result_mime,url:`/api/admin/slots/${s.slot_id}/results/${s.id}/image`} : null;
+  const result = s.state==='ready' ? {mime:s.result_mime,url:`/photo/api/admin/slots/${s.slot_id}/results/${s.id}/image`} : null;
   return {sessionId:s.id,state:s.state,result,errorCode:s.error_code};
 }
 export function registerEditorTests(ctx:PhotoContext,wake:()=>void) {
   const {app,db,config,admin}=ctx;
   const auth={preHandler:admin};
   app.post<{Params:{id:string}}>('/api/admin/slots/:id/test-generations',auth,async(req,reply)=>{
-    const {startRequestId}=z.strictObject({startRequestId:z.uuid()}).parse(req.body);
-    const {session,created}=startSession(ctx,req.params.id,startRequestId,'manual_test');
+    // Resolve an existing key before validating a newly supplied draft.
+    const {startRequestId,draft}=z.strictObject({startRequestId:z.uuid(),draft:z.unknown().optional()}).parse(req.body);
+    const {session,created}=startSession(ctx,req.params.id,startRequestId,'manual_test',undefined,draft);
     if(created) wake();
     return reply.code(created?201:200).send(status(session));
   });

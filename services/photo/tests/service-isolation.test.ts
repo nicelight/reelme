@@ -71,7 +71,7 @@ test('остановка отдельного Photo оставляет дейс�
   }
   await waitFor(() => polls > 0);
   await photo.stop();
-  await assert.rejects(fetch(photo.origin + '/api/auth/session'));
+  await assert.rejects(fetch(photo.origin + '/photo/api/auth/session'));
   allowCompletion = true;
   await waitFor(async () => {
     const result = await fetch(base + '/sessions/' + sessionId, { headers: { cookie } });

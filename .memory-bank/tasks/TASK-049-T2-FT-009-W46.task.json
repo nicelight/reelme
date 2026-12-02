@@ -1,7 +1,7 @@
 {
   "id": "TASK-049-T2-FT-009-W46",
   "title": "Снять и переснять один кадр через браузер, подтвердить его и освободить фотобудку",
-  "status": "in_progress",
+  "status": "done_for_prod",
   "tier": "T2",
   "wave": "W46",
   "feature": "FT-009",
@@ -9,7 +9,18 @@
     "TASK-048-T3-FT-008-W45"
   ],
   "gates": [],
-  "verify": [],
+  "verify": [
+    {
+      "date": "2026-12-02",
+      "result": "PASS",
+      "summary": "Гость на /photobooth подтверждает один выбранный JPEG, получает номер и освобождает камеру. SHA-256 защищает от поздней пересъёмки; Photo использует отдельные URL /photo/… . Натурная Canon — TASK-059.",
+      "checks": [
+        "Photo build/check, 5 серверных и 3 Chromium прошли. Реальный WASM и Docker-образ Photo проверены; прежние /booth, /admin, /api/auth/session в Photo дают 404.",
+        "Video build/check и 11 Chromium камеры прошли. Общий npm test: 140 прошли, 17 отказов из-за просроченной SMTP-фикстуры в Video, см. PAPERCUTS. Обновлённая SQLite Photo: quick_check=ok, foreign_key_check пуст.",
+        "В ходе TASK-051 согласованы часы SMTP-фикстуры Video; полный повтор npm test — 157/157."
+      ]
+    }
+  ],
   "docs": [
     ".memory-bank/features/FT-009-photo-guest.md"
   ],

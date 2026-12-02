@@ -3,6 +3,8 @@ WORKDIR /app
 COPY package*.json ./
 RUN npm ci
 COPY tsconfig.json ./
+COPY packages ./packages
+COPY public/cam-test-web-assets/v0.4.1 ./public/cam-test-web-assets/v0.4.1
 COPY services/photo ./services/photo
 RUN npm run build:photo && npm prune --omit=dev
 

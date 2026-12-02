@@ -15,12 +15,12 @@ test('контрольный запуск после потерянного от
   const hold = join(dir, 'hold-poll');
   try {
     await writeFile(hold, 'wait');
-    expect((await admin.post(photo.origin + '/api/auth/login', { headers, data: { username: 'admin', password: photo.adminPassword } })).ok()).toBe(true);
+    expect((await admin.post(photo.origin + '/photo/api/auth/login', { headers, data: { username: 'admin', password: photo.adminPassword } })).ok()).toBe(true);
     const input = sharp({ create: { width: 32, height: 24, channels: 3, background: '#117acc' } });
     const jpeg = await input.clone().jpeg().toBuffer();
     const ref = await input.png().toBuffer();
     async function upload(buffer: Buffer, name: string, mimeType: string) {
-      const r = await admin.post(photo.origin + '/api/admin/slot-media', { headers, multipart: { file: { buffer, name, mimeType } } });
+      const r = await admin.post(photo.origin + '/photo/api/admin/slot-media', { headers, multipart: { file: { buffer, name, mimeType } } });
       expect(r.status()).toBe(201);
       return (await r.json()).id as string;
     }
@@ -29,10 +29,10 @@ test('контрольный запуск после потерянного от
       operation: 'image_edit', prompt: 'Первоначальный промпт', parameters: { aspect_ratio: 'auto' }, coverId: null,
       referenceId: await upload(ref, 'reference.png', 'image/png'), testPhotoId: await upload(jpeg, 'guest.jpg', 'image/jpeg'),
     };
-    const create = await admin.post(photo.origin + '/api/admin/slots', { data: slot, headers });
+    const create = await admin.post(photo.origin + '/photo/api/admin/slots', { data: slot, headers });
     expect(create.status()).toBe(201);
-    const base = photo.origin + '/api/admin/slots/' + (await create.json()).id;
-    await page.goto(photo.origin + '/admin');
+    const base = photo.origin + '/photo/api/admin/slots/' + (await create.json()).id;
+    await page.goto(photo.origin + '/photo/admin');
     let sessionId: string | undefined;
     let startKey: string | undefined;
     await page.route('**/test-generations', async route => {

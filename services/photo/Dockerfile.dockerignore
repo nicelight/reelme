@@ -9,3 +9,12 @@
 !services/photo/index.html
 !services/photo/src/
 !services/photo/src/**
+!packages/
+!packages/canon-webusb/
+!packages/canon-webusb/**
+!packages/results-display/
+!packages/results-display/**
+!public/
+!public/cam-test-web-assets/
+!public/cam-test-web-assets/v0.4.1/
+!public/cam-test-web-assets/v0.4.1/**

@@ -2,7 +2,7 @@
  * most three seconds. Decode finishing after timeout cannot resolve the cancelled
  * attempt or replace its retry; one image's failure cancels its pending partner.
  * Successful image URLs are returned for rendering the same resources. */
-import egg from '../results-prototype/assets/egg.png';
+import egg from './egg.png';
 export function decodeImage(url: string, signal?: AbortSignal): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
     const image = new Image(); image.loading = 'eager'; image.decoding = 'async';
@@ -49,7 +49,7 @@ export async function loadCardImages(card: { frameUrl: string; qrUrl: string }, 
 export async function preloadStage() {
   const [image] = await Promise.all([
     decodeImage(egg),
-    ...[400, 600, 700, 800].map(weight => document.fonts.load(`${weight} 24px Manrope`, 'Ваши видео № 0123456789')),
+    ...[400, 600, 700, 800].map(weight => document.fonts.load(`${weight} 24px Manrope`, 'Ваши фото и видео № 0123456789')),
   ]);
   return image;
 }

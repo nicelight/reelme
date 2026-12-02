@@ -8,8 +8,8 @@ import type { PhotoConfig } from './config.js';
 
 export async function registerAuth(app: FastifyInstance, db: Database.Database, config: PhotoConfig) {
   const secure = config.origin.startsWith('https:');
-  const cookie = secure ? '__Host-reelme-photo' : 'reelme-photo';
-  const options = { path: '/', httpOnly: true, secure, sameSite:'strict' as const };
+  const cookie = secure ? '__Secure-reelme-photo' : 'reelme-photo';
+  const options = { path: '/photo', httpOnly: true, secure, sameSite:'strict' as const };
   const dummy = await passwordHash(secret());
   const days = (d:number) => d * 86400;
   function checkOrigin(req: FastifyRequest) {
