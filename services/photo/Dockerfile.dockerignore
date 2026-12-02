@@ -10,6 +10,8 @@
 !services/photo/src/
 !services/photo/src/**
 !packages/
+!packages/booth-ui/
+!packages/booth-ui/**
 !packages/canon-webusb/
 !packages/canon-webusb/**
 !packages/results-display/

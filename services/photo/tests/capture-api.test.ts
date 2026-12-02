@@ -21,7 +21,7 @@ async function multipart(bytes: Buffer) {
 test('Photo booth fixes its event and snapshot, accepts retakes until finalize and survives retries', async () => {
   const dataDir = await mkdtemp(join(tmpdir(), 'photo-guest-api-'));
   const config = {dataDir, origin:'http://localhost:3100', port:3100, host:'127.0.0.1',
-    captureSettings: {photoMaxEdge: 1024 as const, rotateWebUsb180:true}};
+    captureSettings: {photoMaxEdge: 1024 as const, rotateWebUsb180:true, countdownSeconds:2, startMode:'automatic' as const}};
   const credentials = {adminPassword:randomUUID(), operatorPassword:randomUUID()};
   const offline = {worker: {autoStart:false}};
   await setupPhoto(config, credentials);
@@ -56,7 +56,7 @@ test('Photo booth fixes its event and snapshot, accepts retakes until finalize a
     assert.equal((await get('/photo/api/catalog',{})).statusCode,401);
     assert.equal((await get('/photo/api/catalog',admin)).statusCode,401);
     assert.equal((await get('/photo/api/admin/slots')).statusCode,401);
-    const card = {id,description:slot.description,coverUrl:'/photo/api/catalog/'+id+'/cover'};
+    const card = {id,description:slot.description,coverUrl:'/photo/api/catalog/'+id+'/cover?v='+cover};
     assert.deepEqual((await get('/photo/api/catalog')).json(),{slots:[card]});
     assert.deepEqual((await get('/photo/api/catalog/'+id)).json(),card);
     assert.deepEqual((await get(card.coverUrl)).rawPayload,original);
@@ -82,9 +82,13 @@ test('Photo booth fixes its event and snapshot, accepts retakes until finalize a
     assert.equal((await putJpeg(session+'/photos/0',Buffer.from('invalid'))).statusCode,400);
     assert.equal((await putJpeg(session+'/photos/0',await red.clone().png().toBuffer())).statusCode,400);
 
-    const edit = {...slot,prompt:'Промпт после старта',visible:false,referenceId:null};
+    const edit = {...slot,description:'Другое название',coverId:null,prompt:'Промпт после старта',visible:false,referenceId:null};
     assert.equal((await app.inject({method:'PUT',url:'/photo/api/admin/slots/'+id,headers:admin,payload:edit})).statusCode,200);
     assert.equal((await get(card.coverUrl)).statusCode,404);
+    assert.equal(first.story.description,slot.description);
+    assert.deepEqual((await get(first.story.coverUrl)).rawPayload,original);
+    assert.equal((await get(first.story.coverUrl,admin)).statusCode,401);
+    assert.equal((await get(base+'/'+testSession+'/cover')).statusCode,404);
     assert.deepEqual((await post(base,start)).json(),first);
     const accepted = (await putJpeg(session+'/photos/0',original)).json();
     const retake = (await putJpeg(session+'/photos/0',chosen)).json();
@@ -128,14 +132,22 @@ test('Photo booth fixes its event and snapshot, accepts retakes until finalize a
     assert.equal(db.prepare('SELECT count(*) AS n FROM jobs WHERE session_id=?').pluck().get(first.sessionId),1);
 
     await app.close();
-    app = await createPhotoApp({...config, captureSettings:{photoMaxEdge:0,rotateWebUsb180:false}},offline);
+    app = await createPhotoApp({...config, captureSettings:{photoMaxEdge:0,rotateWebUsb180:false, countdownSeconds:5, startMode:'manual'}},offline);
     assert.deepEqual((await get(session)).json(),finalized.json());
     assert.deepEqual((await post(base,start)).json(),finalized.json());
-    assert.equal((await app.inject({method:'PUT',url:'/photo/api/admin/slots/'+id,headers:admin,payload:{...edit,visible:true}})).statusCode,200);
+    assert.equal((await app.inject({method:'PUT',url:'/photo/api/admin/slots/'+id,headers:admin,payload:{...edit,visible:true,coverId:cover}})).statusCode,200);
     const second = await post(base,{...start,startRequestId:randomUUID()});
     assert.equal(second.statusCode,201,second.body);
     assert.equal(second.json().number,first.number+1);
     assert.equal(second.json().captureSettings.photoMaxEdge,0);
+    const cancelled = base+'/'+second.json().sessionId;
+    await putJpeg(cancelled+'/photos/0',chosen);
+    assert.equal((await post(cancelled+'/cancel')).statusCode,204);
+    assert.equal((await post(cancelled+'/cancel')).statusCode,204);
+    assert.equal((await get(cancelled)).json().finalized,false);
+    assert.equal((await post(cancelled+'/finalize')).statusCode,409);
+    assert.equal((await putJpeg(cancelled+'/photos/0',original)).statusCode,409);
+    assert.equal((await post(session+'/cancel')).statusCode,409);
     assert.deepEqual(db.pragma('foreign_key_check'),[]);
 
     db.prepare('UPDATE events SET deleting=1').run();

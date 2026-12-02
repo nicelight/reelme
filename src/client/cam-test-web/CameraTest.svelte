@@ -656,7 +656,7 @@
 
 <style>
   @font-face{font-family:Manrope;src:url('../capture/story/assets/manrope-0.woff2') format('truetype');font-weight:400;font-display:swap}
-  @font-face{font-family:Manrope;src:url('../capture/story/assets/manrope-3.woff2') format('truetype');font-weight:650 800;font-display:swap}
+  @font-face{font-family:Manrope;src:url('../../../packages/booth-ui/fonts/manrope-3.woff2') format('truetype');font-weight:650 800;font-display:swap}
   :global(html){color-scheme:dark;background:#171419}
   :global(body){margin:0;color:#f6f1f6;font-family:Manrope,system-ui,sans-serif;font-size:15px;line-height:1.45}
   main{box-sizing:border-box;width:100%;margin:auto;padding:clamp(18px,4vw,32px) clamp(14px,4vw,64px)}

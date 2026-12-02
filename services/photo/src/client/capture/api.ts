@@ -2,8 +2,11 @@
 export interface Story { id: string; description: string; coverUrl: string }
 export interface CaptureSession {
   sessionId: string;
+  state: string;
+  date: string;
   number: number;
-  captureSettings: { photoMaxEdge: number; rotateWebUsb180: boolean };
+  story: {description: string; coverUrl: string};
+  captureSettings: { photoMaxEdge: number; rotateWebUsb180: boolean; countdownSeconds: number; startMode: 'manual' | 'automatic' };
   acceptedPhotoSha256: string | null;
   finalized: boolean;
 }

@@ -120,7 +120,7 @@ export function registerDelivery(ctx: PhotoContext, email: PhotoEmailQueue, now:
     const date = photoDate(serverNow);
     const eventKey = currentEvent.get(date)?.key ?? null;
     const sessions = eventKey ? db.prepare<[string],DisplayRow>(`SELECT s.id,s.number,s.state,s.result_mime,s.ready_at,d.opened_at,d.email_confirmed_at,COALESCE(d.display_hidden,0) AS display_hidden FROM sessions s
-      LEFT JOIN session_delivery d ON d.session_id=s.id WHERE s.event_key=? AND s.kind='guest' ORDER BY s.number`).all(eventKey) : [];
+      LEFT JOIN session_delivery d ON d.session_id=s.id WHERE s.event_key=? AND s.kind='guest' AND s.state<>'cancelled' ORDER BY s.number`).all(eventKey) : [];
     return {date,eventKey,serverNow,pageDurationSeconds:30,
       sessions:sessions.filter(row=>!row.display_hidden && (row.email_confirmed_at === null || row.email_confirmed_at + 180_000 > serverNow)).map(displayProjection),
       hiddenIds:sessions.filter(row=>row.display_hidden).map(row=>row.id)};

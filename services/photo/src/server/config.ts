@@ -2,7 +2,7 @@
 import { z } from 'zod';
 import { resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-export const defaultCaptureSettings = { photoMaxEdge: 0 as 0 | 1024 | 2048, rotateWebUsb180: false };
+export const defaultCaptureSettings = { photoMaxEdge: 0 as 0 | 1024 | 2048, rotateWebUsb180: false, countdownSeconds: 5, startMode: 'manual' as 'manual' | 'automatic' };
 export interface PhotoSmtpConfig {
   host: string;
   port: number;
@@ -53,5 +53,9 @@ export function readPhotoConfig(): PhotoConfig {
   if (edge !== 0 && edge !== 1024 && edge !== 2048) throw new Error('PHOTO_MAX_EDGE должен быть 0, 1024 или 2048');
   const rotate = env.PHOTO_ROTATE_180 ?? 'false';
   if (rotate !== 'true' && rotate !== 'false') throw new Error('PHOTO_ROTATE_180 должен быть true или false');
-  return { dataDir, smtp: readPhotoSmtp(env), captureSettings: { photoMaxEdge: edge, rotateWebUsb180: rotate === 'true' }, origin: url.origin, port, host: env.PHOTO_HOST || '127.0.0.1' };
+  const countdownSeconds = Number(env.PHOTO_COUNTDOWN_SECONDS ?? defaultCaptureSettings.countdownSeconds);
+  if (!Number.isInteger(countdownSeconds) || countdownSeconds < 1 || countdownSeconds > 60) throw new Error('PHOTO_COUNTDOWN_SECONDS должен быть от 1 до 60');
+  const startMode = env.PHOTO_START_MODE ?? defaultCaptureSettings.startMode;
+  if (startMode !== 'manual' && startMode !== 'automatic') throw new Error('PHOTO_START_MODE должен быть manual или automatic');
+  return { dataDir, smtp: readPhotoSmtp(env), captureSettings: { photoMaxEdge: edge, rotateWebUsb180: rotate === 'true', countdownSeconds, startMode }, origin: url.origin, port, host: env.PHOTO_HOST || '127.0.0.1' };
 }

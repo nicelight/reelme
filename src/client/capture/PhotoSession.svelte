@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Receipt from '../../../packages/booth-ui/Receipt.svelte';
   /** Module contract: coordinates one server-issued session through local capture,
    * JPEG upload and finalize. Retries retain original Blobs/positions and never
    * call the camera again. Server status is authoritative, including after reload
@@ -131,14 +132,7 @@
 </script>
 <svelte:element this={phase === 'capture' ? 'div' : 'main'} class:session-state={phase !== 'capture'} class:receipt-state={phase === 'done'}>
 {#if phase === 'done' && status?.complete && status.finalized}
-  <section class="narrow receipt" aria-live="polite">
-    <div>
-      <p class="eyebrow">ФОТОГРАФИИ ПРИНЯТЫ</p>
-      <h1>Ищите видео под номером <span class="visitor-number">{String(status.number).padStart(3, '0')}</span> на промоэкране</h1>
-    </div>
-    <button class="primary receipt-repeat" onclick={onrepeat}>Еще фотосессия сюжета</button>
-    <button class="receipt-next" onclick={next} aria-label="Следующий посетитель"></button>
-  </section>
+  <Receipt number={status.number} {onrepeat} onnext={next} />
 {:else if phase === 'capture' && status}
   <Capture receipt={status} {installationKey} oncomplete={captured} onscenario={cancelCapture} />
 {:else if phase === 'cancelling'}
@@ -166,21 +160,4 @@
   .session-state { max-width:none; width:100%; margin:0; min-height:100svh; padding:6vh 24px; display:grid; place-items:center; background:radial-gradient(ellipse at 50% 10%,#402139,#0d0a13 65%); color:#fff4fb; font-family:Manrope,sans-serif; --paper:#241827; --ink:#fff4fb; --surface:#2f2133; --muted:#e1c9d9; --accent:#f5b0d8; --accent-ink:#281324; --line:#a57594; --error:#ffd0df; }
   .session-state :global(.narrow) { width:100%; margin:0 auto; }
   .receipt-state { padding-block:clamp(16px,4svh,48px); }
-  .session-state .receipt { max-width:1360px; align-self:stretch; display:grid; grid-template-rows:1fr auto; align-items:center; justify-items:center; gap:clamp(20px,4svh,48px); }
-  .receipt .eyebrow { font-size:22px; margin-bottom:32px; }
-  .receipt h1 { font-size:clamp(40px,6vw,80px); }
-  .receipt .visitor-number { color:#f5b0d8; font-size:clamp(160px,32vw,360px); margin:40px 0; }
-  .receipt-next { position:fixed; inset:0; z-index:1; width:100%; height:100%; padding:0; border:0; border-radius:0; background:transparent; }
-  .receipt-next:focus-visible { outline:3px solid #f5b0d8; outline-offset:-8px; }
-  .receipt > .receipt-repeat { position:relative; z-index:2; width:min(100%,440px); min-height:clamp(56px,9svh,80px); margin:0; border-radius:12px; font-size:clamp(20px,2.5vw,30px); font-weight:700; }
-  @media(hover:hover) and (pointer:fine) { .receipt-repeat:hover { background:#ffc8e7; } }
-  @media(max-height:800px) and (min-width:601px) {
-    .receipt h1 { font-size:min(6vw,8svh); }
-    .receipt .visitor-number { font-size:min(32vw,40svh); margin:24px 0; }
-    .receipt .eyebrow { margin-bottom:24px; }
-  }
-  @media(max-width:600px) {
-    .receipt .eyebrow { font-size:18px; }
-    .receipt .visitor-number { margin:24px 0; }
-  }
 </style>

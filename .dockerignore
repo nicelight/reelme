@@ -19,6 +19,8 @@
 !WebServer/
 !WebServer/reelme.html
 !packages/
+!packages/booth-ui/
+!packages/booth-ui/**
 !packages/canon-webusb/
 !packages/canon-webusb/**
 !packages/results-display/

@@ -103,7 +103,7 @@
               <p>{session.description}</p>
               {#if session.test}<small>Тест администратора</small>{/if}
               {#if session.result}<small>{size(session.resultBytes)}</small>
-              {:else}<small>{session.state === 'failed' ? 'Ошибка обработки' : 'Готового фото пока нет'}</small>{/if}
+              {:else}<small>{session.state === 'cancelled' ? 'Съёмка отменена' : session.state === 'failed' ? 'Ошибка обработки' : 'Готового фото пока нет'}</small>{/if}
             </div>
           </article>
         {/each}

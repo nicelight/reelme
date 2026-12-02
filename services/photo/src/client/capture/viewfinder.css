@@ -1,0 +1,79 @@
+/* One-position Photo adaptation of the approved ReelMe session: a real story
+   cover and a mirrored viewfinder. The JPEG in review keeps its saved orientation. */
+.photo-view {min-height:100svh;display:grid;align-items:center;background:#08060d;color:#fff4fb;font-family:Manrope,sans-serif}
+.view-stage {
+  position:relative;isolation:isolate;width:100%;overflow:hidden;container-type:inline-size;
+  display:grid;gap:clamp(16px,1.7vw,34px);padding:clamp(16px,2vw,38px) 2.8% clamp(24px,3vw,56px);
+  background:radial-gradient(ellipse at 73% 7%,#342234 0,transparent 42%),radial-gradient(ellipse at 32% 98%,#241525 0,transparent 41%),#0d0a13;
+}
+.view-ribbons {position:absolute;inset:0;width:100%;height:100%;z-index:-1;pointer-events:none}
+.view-ribbons .ribbon-glow {stroke-width:15;filter:blur(8px);opacity:.66}
+.view-header,.view-controls {display:flex;align-items:center;justify-content:space-between;gap:clamp(12px,1.4vw,26px)}
+.view-header {align-items:start}
+.view-wordmark {display:block;width:clamp(104px,13vw,236px);height:auto}
+.view-date {display:flex;align-items:center;gap:.7em;margin:.5em 0 0;font-size:clamp(.9rem,1.3vw,1.5rem)}
+.view-date svg {width:1.35em;height:1.35em}
+.view-composition {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,3.7fr);gap:clamp(15px,2vw,38px);align-items:center}
+.photo-view .edge {position:relative;overflow:hidden;border:1px solid #734a68;border-radius:clamp(18px,2.5vw,48px);padding:0;background:#251b27;box-shadow:0 14px 40px #06040c85}
+.photo-view .edge::after {content:'';position:absolute;z-index:2;inset:0;pointer-events:none;border-radius:inherit;box-shadow:inset 2px 2px 3px #ffdce5,inset -1px -1px 5px #ffb1d7;mask-image:linear-gradient(132deg,#000 0%,transparent 14%,transparent 67%,#000 95%)}
+.photo-view .view-story {height:min(27cqw,52svh);text-align:left;align-self:center}
+.photo-view .view-story-trigger {position:absolute;inset:0;padding:0;border:0;border-radius:inherit;background:transparent;text-align:left}
+.photo-view .view-story-trigger:focus-visible {outline-offset:-5px}
+.view-story .fallback button {position:relative;z-index:3}
+.view-story-shade {position:absolute;inset:0;background:linear-gradient(0deg,#130c17ed 0%,#170c176b 35%,transparent 72%)}
+.view-story-title {position:absolute;bottom:clamp(14px,2vw,38px);inset-inline:clamp(12px,1.8vw,34px);font-size:clamp(1.2rem,2vw,2.4rem);font-weight:700;line-height:1.13;letter-spacing:-.025em;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:5;overflow:hidden}
+.photo-view .view-live {height:min(36cqw,60svh);min-height:215px}
+.view-surface,.view-surface canvas,.view-shot,.view-flash,.view-connection,.view-shutter,.view-count {position:absolute;inset:0;width:100%;height:100%}
+.view-surface canvas,.view-shot {object-fit:contain}
+.view-surface canvas {transform:scaleX(-1)}
+.view-surface canvas.rotate {transform:rotate(180deg) scaleX(-1)}
+.view-flash {background:#fff}
+.view-connection {display:flex;flex-direction:column;align-items:center;justify-content:center;gap:clamp(8px,1vw,16px);padding:clamp(12px,4vw,60px);text-align:center}
+.view-connection h1 {font-size:clamp(1.25rem,2.4vw,2.8rem);letter-spacing:-.025em}
+.view-connection p {max-width:44ch;color:#ede0ec;font-size:clamp(.9rem,1.2vw,1.4rem)}
+.view-connection button {min-height:44px}
+.view-corners {position:absolute;inset:7%;pointer-events:none;color:#fff5f0;filter:drop-shadow(0 0 4px #f5a4df)}
+.view-corners i {position:absolute;border:0 solid currentColor;width:clamp(17px,3vw,53px);height:clamp(17px,3vw,53px);--round:clamp(8px,1.3vw,24px);--stroke:clamp(2px,.18vw,4px)}
+.view-corners i:nth-child(1){top:0;left:0;border-top-width:var(--stroke);border-left-width:var(--stroke);border-radius:var(--round) 0 0}
+.view-corners i:nth-child(2){top:0;right:0;border-top-width:var(--stroke);border-right-width:var(--stroke);border-radius:0 var(--round) 0 0}
+.view-corners i:nth-child(3){bottom:0;left:0;border-bottom-width:var(--stroke);border-left-width:var(--stroke);border-radius:0 0 0 var(--round)}
+.view-corners i:nth-child(4){bottom:0;right:0;border-bottom-width:var(--stroke);border-right-width:var(--stroke);border-radius:0 0 var(--round)}
+.photo-view .view-shutter {border:0;border-radius:inherit;background:transparent;padding:0}
+.photo-view .view-shutter:focus-visible {outline-offset:-6px}
+.view-note {position:absolute;bottom:4%;left:50%;transform:translateX(-50%);padding:.55em 1.1em;width:max-content;max-width:85%;border-radius:99px;background:#221525e8;color:#fff4fb;font-size:clamp(.8rem,1.04vw,1.2rem);font-weight:500;text-align:center}
+.view-count {pointer-events:none;background:#160c1f38}
+.view-count strong {position:absolute;top:38.2%;left:38.2%;translate:-50% -50%;font-size:clamp(4rem,10cqw,12rem);font-variant-numeric:tabular-nums;line-height:1;text-shadow:0 3px 20px #311126a0;animation:view-number .35s ease-out both}
+@keyframes view-number {from{opacity:.5;scale:.92}to{opacity:1;scale:1}}
+.view-error {justify-self:center;max-width:min(64ch,100%);color:#ffc4d3;text-align:center;overflow-wrap:anywhere}
+.view-controls {justify-content:flex-end}
+.view-thumb {display:grid;place-items:center;flex:none;width:clamp(52px,6.4cqw,122px);aspect-ratio:1.06;border:1px dashed #b982a7;border-radius:clamp(10px,1.1cqw,21px);background:#281b2a99;margin-right:auto;overflow:hidden}
+.view-thumb svg {width:27%;opacity:.75}.view-thumb img {width:100%;height:100%;object-fit:cover}
+.view-progress {flex:0 1 33%;display:flex;align-items:center;gap:clamp(10px,1.3cqw,24px);padding:clamp(7px,.65cqw,13px) clamp(12px,1.8cqw,34px);min-height:clamp(48px,4.4cqw,84px);border:1px solid #77536d;border-radius:99px;background:#2a1b2be6}
+.view-progress>svg {width:clamp(20px,2.1cqw,40px)}.view-progress span,.view-progress strong {display:block;line-height:1.24;font-size:clamp(.8rem,1.1cqw,1.3rem)}
+.view-progress span {color:#e4cde0}.view-progress i {width:clamp(7px,.7cqw,13px);aspect-ratio:1;background:#fff3fa;border-radius:50%;margin-left:auto}
+.photo-view .view-play,.photo-view .view-action {background:radial-gradient(ellipse at 24% 15%,#fff3d8,#ffc5cf 46%,#ec92d2 87%);border:1px solid #fce2ea;color:#40162e;font-weight:700;box-shadow:0 3px 15px #ed94ce39}
+.photo-view .view-play {width:clamp(58px,7.9cqw,152px);aspect-ratio:1;border-radius:50%;display:grid;place-items:center;padding:0}
+.view-play svg {width:40%;height:40%}
+.view-confirm,.view-retake {display:inline-flex;align-items:center;justify-content:center;gap:.55em;min-height:48px;padding:.75em 1.15em;border-radius:99px;line-height:1.2;font-size:clamp(.95rem,1.2cqw,1.4rem)}
+.view-retake {background:#2a1b2b;border-color:#805970}.view-confirm svg,.view-retake svg {width:1.4em;height:1.4em;flex:none}
+.view-dialog {position:fixed;inset:0;margin:auto;width:min(92vw,430px);padding:24px;background:#211725;color:#fff4fb;border:1px solid #77536d;border-radius:16px}
+.view-dialog::backdrop {background:#100b13cf}.view-dialog h2 {font-size:1.35rem}.view-dialog p {margin-top:.65rem}
+.view-dialog>div {display:flex;gap:.65rem;flex-wrap:wrap;margin-top:1.4rem}
+@media (max-width:700px) {
+  .view-stage {padding:16px;gap:16px}.view-date {font-size:.8rem}.view-header {gap:10px}
+  .view-composition {grid-template-columns:1fr;gap:12px}
+  .photo-view .view-story {width:100%;height:56px;border-radius:12px;display:flex;align-items:center;gap:14px;background:#291c2b}
+  .view-story>.media {width:64px;flex:0 0 64px}.view-story-shade {display:none}.view-story-title {position:static;padding:0 12px 0 76px;font-size:1.04rem;-webkit-line-clamp:2}
+  .view-story .fallback {font-size:0}.view-story .fallback button {font-size:.72rem;padding:3px}
+  .photo-view .view-live {height:min(48svh,400px);min-height:220px}.view-controls {flex-wrap:wrap;gap:10px}
+  .view-progress {flex:auto;max-width:240px}.view-controls:has(.view-confirm) .view-progress {display:none}
+  .view-confirm,.view-retake {padding:.7em .82em;min-height:45px}.view-controls:has(.view-confirm) .view-thumb {width:42px}
+}
+@media (max-width:460px) {
+  .view-controls:has(.view-confirm) {display:grid;grid-template-columns:42px auto 1fr;gap:7px}
+  .view-confirm svg,.view-retake svg {display:none}
+  .view-confirm,.view-retake {font-size:.875rem;padding:.65em .7em}
+  .view-stage .camera-tools {justify-content:flex-end}
+  .view-stage .camera-tools .battery {display:none}
+}
+@media (prefers-reduced-motion:reduce) {.view-count strong {animation:none}}

@@ -20,16 +20,18 @@ function catalogEntry(ctx: PhotoContext, id: string) {
     if ((error as {statusCode?:number}).statusCode === 400) return;
     throw error;
   }
-  return { card: { id: slotId, description: slot.description, coverUrl: '/photo/api/catalog/' + slotId + '/cover' }, coverId: slot.coverId };
+  return { card: { id: slotId, description: slot.description, coverUrl: '/photo/api/catalog/' + slotId + '/cover?v=' + slot.coverId }, coverId: slot.coverId };
 }
 
 function status(session: PhotoSession) {
-  const {captureSettings = defaultCaptureSettings} = JSON.parse(session.snapshot);
+  const snapshot = JSON.parse(session.snapshot);
+  const captureSettings = {...defaultCaptureSettings, ...snapshot.captureSettings};
   return {
     sessionId: session.id, date: session.date, number: session.number, state: session.state,
+    story: {description: snapshot.description, coverUrl: `/photo/api/capture/sessions/${session.id}/cover`},
     expectedPhotos: 1, posePlan: [{index: 0}], captureSettings,
     acceptedPoseIndices: session.input_id ? [0] : [], acceptedPhotoId: session.input_id, acceptedPhotoSha256: session.input_sha256,
-    finalized: session.state !== 'capturing',
+    finalized: session.state !== 'capturing' && session.state !== 'cancelled',
   };
 }
 
@@ -70,6 +72,23 @@ export function registerGuestCapture(ctx: PhotoContext, wake: () => void) {
   });
   app.get<{Params: {id: string}}>('/api/capture/sessions/:id', auth, async req => status(guest(req.params.id)));
 
+  app.get<{Params: {id: string}}>('/api/capture/sessions/:id/cover', auth, async (req, reply) => {
+    const {coverId} = JSON.parse(guest(req.params.id).snapshot);
+    const media = coverId && readMaterial(db, coverId);
+    if (!media) throw httpError(404, 'Обложка недоступна');
+    return reply.type(media.mime).send(createReadStream(join(config.dataDir, media.path)));
+  });
+
+  app.post<{Params: {id: string}}>('/api/capture/sessions/:id/cancel', auth, async (req, reply) => {
+    db.transaction(() => {
+      const session = guest(req.params.id);
+      if (session.state === 'cancelled') return;
+      if (session.state !== 'capturing') throw httpError(409, 'Кадр уже передан на обработку');
+      db.prepare("UPDATE sessions SET state='cancelled' WHERE id=?").run(session.id);
+    }).immediate();
+    return reply.code(204).send();
+  });
+
   const accept = db.transaction((sessionId: string, media: Material & {sha256: string | null}) => {
     const session = capturing(sessionId);
     const old = session.input_id ? readMaterial(db, session.input_id) : undefined;
@@ -99,6 +118,7 @@ export function registerGuestCapture(ctx: PhotoContext, wake: () => void) {
     const {acceptedPhotoSha256} = z.strictObject({acceptedPhotoSha256: z.string().regex(/^[a-f0-9]{64}$/).optional()}).parse(req.body ?? {});
     const result = db.transaction(() => {
       const session = guest(id);
+      if (session.state === 'cancelled') throw httpError(409, 'Фотосессия отменена');
       if (!session.input_id) throw httpError(409, 'Сначала передайте кадр');
       if (acceptedPhotoSha256 && acceptedPhotoSha256 !== session.input_sha256) throw httpError(409, 'Принят другой кадр');
       if (session.state !== 'capturing') return {created: false, receipt: status(session)};
