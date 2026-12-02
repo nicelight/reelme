@@ -5,7 +5,7 @@ import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { httpError, type PhotoContext } from '../context.js';
 import { readSlot, validateSlot } from '../slots.js';
-import { defaultCaptureSettings } from '../config.js';
+import { readCaptureSettings } from '../capture-settings.js';
 import { secret } from '../credentials.js';
 
 export function initSessions(db: Database.Database) {
@@ -99,7 +99,7 @@ export function startSession(ctx:PhotoContext,slotId:string,requestId:string,kin
     }
     const id=randomUUID();
     db.prepare(`INSERT INTO sessions(id,start_request_id,event_key,date,number,slot_id,kind,snapshot,input_id,state,created_at)
-      VALUES(?,?,?,?,?,?,?,?,?,'capturing',?)`).run(id,requestId,event.key,date,nextNumber(db,'guest:'+date),slotId,kind,JSON.stringify({...slot,captureSettings:ctx.config.captureSettings ?? defaultCaptureSettings}),kind==='manual_test'?slot.testPhotoId:null,now);
+      VALUES(?,?,?,?,?,?,?,?,?,'capturing',?)`).run(id,requestId,event.key,date,nextNumber(db,'guest:'+date),slotId,kind,JSON.stringify({...slot,captureSettings:readCaptureSettings(ctx)}),kind==='manual_test'?slot.testPhotoId:null,now);
     if(kind==='manual_test') enqueuePhoto(db,id,now);
     return {created:true,session:getSession(db,id)!};
   }).immediate();

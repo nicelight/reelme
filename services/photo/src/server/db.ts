@@ -23,6 +23,9 @@ export function openPhotoDatabase(dir: string) {
           digest TEXT PRIMARY KEY, role TEXT NOT NULL REFERENCES accounts(role), expires_at INTEGER
         );
         CREATE TABLE IF NOT EXISTS installation_keys (id INTEGER PRIMARY KEY CHECK(id=1), digest TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS capture_settings (
+          id INTEGER PRIMARY KEY CHECK(id=1), settings TEXT NOT NULL CHECK(json_valid(settings))
+        );
       `);
       initSlots(db);
       initSessions(db);

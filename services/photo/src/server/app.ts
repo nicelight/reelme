@@ -9,6 +9,7 @@ import { openPhotoDatabase } from './db.js';
 import type { PhotoConfig } from './config.js';
 import { registerAuth } from './auth.js';
 import { registerSlots } from './slots.js';
+import { registerCaptureSettings } from './capture-settings.js';
 
 import { registerPhotoWorker, type PhotoWorkerOptions } from './worker.js';
 import { registerEmail, type PhotoEmailSender } from './sessions/email.js';
@@ -46,6 +47,7 @@ export async function createPhotoApp(config: PhotoConfig, options: {worker?: Pho
       registerEvents(ctx,cleanup);
       registerGallery(ctx);
       registerSlots(ctx);
+      registerCaptureSettings(ctx);
       const email = registerEmail(ctx,options.email,now);
       registerDelivery(ctx,email,now);
       const worker = registerPhotoWorker(ctx,options.worker,cleanup.discardOutput);
@@ -54,7 +56,7 @@ export async function createPhotoApp(config: PhotoConfig, options: {worker?: Pho
     }, {prefix:'/photo'});
     const clientDir = fileURLToPath(new URL('../../dist/client/',import.meta.url));
     await app.register(serveStatic,{root:clientDir, prefix:'/photo/', wildcard:false, index:false});
-    for(const page of ['/photo','/photo/','/photo/admin','/photo/operator','/photo/results','/photobooth']) app.get(page,async (_req,reply)=>reply.sendFile('index.html'));
+    for(const page of ['/photo','/photo/','/photo/admin','/photo/admin/settings','/photo/operator','/photo/results','/photobooth']) app.get(page,async (_req,reply)=>reply.sendFile('index.html'));
     return app;
   } catch (error) { await app.close(); throw error; }
 }

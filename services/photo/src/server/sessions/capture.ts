@@ -5,7 +5,7 @@ import { createReadStream } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { z } from 'zod';
-import { defaultCaptureSettings } from '../config.js';
+import { defaultCaptureSettings } from '../../shared/capture-settings.js';
 import { httpError, type PhotoContext } from '../context.js';
 import { insertMaterial, readMaterial, readSlot, storeUpload, validateSlot, type Material } from '../slots.js';
 import { enqueuePhoto, eventSetupSchema, getSession, startSession, type PhotoSession } from './store.js';

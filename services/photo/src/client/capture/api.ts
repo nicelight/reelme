@@ -1,3 +1,5 @@
+import type { PhotoCaptureSettings } from '../../shared/capture-settings';
+
 /** Booth requests use the Photo installation key, including cover images. */
 export interface Story { id: string; description: string; coverUrl: string }
 export interface CaptureSession {
@@ -6,7 +8,7 @@ export interface CaptureSession {
   date: string;
   number: number;
   story: {description: string; coverUrl: string};
-  captureSettings: { photoMaxEdge: number; rotateWebUsb180: boolean; countdownSeconds: number; startMode: 'manual' | 'automatic' };
+  captureSettings: PhotoCaptureSettings;
   acceptedPhotoSha256: string | null;
   finalized: boolean;
 }

@@ -1,0 +1,59 @@
+{
+  "id": "TASK-061-T2-FT-009-W52",
+  "title": "Настроить общие параметры съёмки из админки Photo",
+  "status": "done",
+  "tier": "T2",
+  "wave": "W52",
+  "feature": "FT-009",
+  "reqs": [
+    "REQ-028"
+  ],
+  "depends_on": [
+    "TASK-049-T2-FT-009-W46"
+  ],
+  "source_artifacts": [
+    ".memory-bank/features/FT-009-photo-guest.md#ft-009-ac-001"
+  ],
+  "normative_inputs": [
+    "SDD/photo-slot.md",
+    "SDD/photo-http-api.md",
+    "V2/access_upd.md"
+  ],
+  "constraints": [
+    "Один набор параметров на установку Photo. Исходные значения существующих установок берутся из окружения до первого сохранения."
+  ],
+  "invariants": [
+    "Новые параметры сохраняются в SQLite Photo. Сессия использует свой снимок параметров при повторе и восстановлении."
+  ],
+  "verification_targets": [
+    "Права, валидация полного объекта, сохранение при перезапуске и совместимость со старыми сессиями.",
+    "Пройти в браузере от сохранения настроек администратором до съёмки и возврата из экрана номера."
+  ],
+  "touched_files": [
+    "services/photo/src/",
+    "services/photo/tests/"
+  ],
+  "docs": [
+    "services/photo/README.md"
+  ],
+  "evidence_required": [
+    "API-тест с SQLite и браузерный сценарий с эмуляцией Canon."
+  ],
+  "gates": [],
+  "verify": [
+    {
+      "date": "2026-12-02",
+      "result": "PASS",
+      "summary": "SQLite сохраняет параметры при перезапуске, старые сессии восстанавливают свои значения. Chromium с эмуляцией Canon подтвердил автоспуск, поворот, JPEG 1024×512 и возврат через 9 секунд при смене настройки на 1 секунду.",
+      "checks": [
+        "npm run check:photo, npm run build:photo",
+        "npm run test:photo — 32/32; npm run test:ui:photo — 12/12"
+      ],
+      "evidence": [
+        "services/photo/tests/capture-settings.test.ts",
+        "services/photo/tests/capture-api.test.ts",
+        "services/photo/tests/capture-settings.spec.ts"
+      ]
+    }
+  ]
+}

@@ -3,12 +3,14 @@
   import Results from './Results.svelte';
   import Archive from './Archive.svelte';
   import SlotEditor from './SlotEditor.svelte';
+  import CaptureSettings from './CaptureSettings.svelte';
   import { api, ApiError, errorMessage, jsonRequest } from './api';
   import logo from './assets/reelme.svg';
 
   type Role = 'admin' | 'operator' | null;
   const archivePage = location.pathname === '/photo/operator';
   const resultsPage = location.pathname === '/photo/results';
+  const settingsPage = location.pathname === '/photo/admin/settings';
   let role = $state<Role>(null);
   let loading = $state(true);
   let pending = $state(false);
@@ -18,6 +20,16 @@
   let dirty = $state(false);
   let editingBusy = $state(false);
   let light = $state(false);
+
+  $effect(() => {
+    if (!dirty) return;
+    function protectChanges(event: BeforeUnloadEvent) {
+      event.preventDefault();
+      event.returnValue = true;
+    }
+    window.addEventListener('beforeunload', protectChanges);
+    return () => window.removeEventListener('beforeunload', protectChanges);
+  });
 
   onMount(() => {
     light = localStorage.getItem('photo-theme') === 'light';
@@ -80,18 +92,23 @@
   <div class="shell" class:light>
     <header class="topbar">
       <div class="wordmark"><img src={logo} alt="ReelMe"><span>Photo</span></div>
-      <div class="toolbar">
+      <nav class="toolbar" aria-label="Навигация Photo">
         {#if role === 'admin'}
-          {#if archivePage}<a href="/photo/admin">Фотослоты</a>
-          {:else}<a href="/photo/operator" target="_blank" rel="noopener">Фотоархив</a>{/if}
+          {#if archivePage || settingsPage}<a href="/photo/admin">Фотослоты</a>{/if}
+          <a href="/photo/admin/settings" aria-current={settingsPage ? 'page' : undefined}>Настройки съёмки</a>
+          {#if !archivePage}<a href="/photo/operator" target="_blank" rel="noopener">Фотоархив</a>{/if}
         {/if}
         <a href="/photo/results" target="_blank" rel="noopener">Экран результатов</a>
         <button class="quiet" onclick={toggleTheme}>{light ? 'Тёмная тема' : 'Светлая тема'}</button>
         <button class="quiet" disabled={pending || editingBusy} onclick={logout}>Выйти</button>
-      </div>
+      </nav>
     </header>
     {#if error}<p class="error" role="alert">{error}</p>{/if}
-    {#if role === 'admin' && !archivePage}
+    {#if settingsPage && role === 'admin'}
+      <CaptureSettings bind:dirty bind:busy={editingBusy} />
+    {:else if settingsPage}
+      <main class="restricted"><h1>Нужна учётная запись администратора</h1><a href="/photo/operator">Открыть фотоархив</a></main>
+    {:else if role === 'admin' && !archivePage}
       <SlotEditor bind:dirty bind:busy={editingBusy} />
     {:else}
       <Archive {role} onunauthorized={() => { role = null; error = 'Войдите в Photo ещё раз.'; }}/>
@@ -101,4 +118,7 @@
 
 <style>
   .toolbar a {color:var(--ink);text-underline-offset:.22em}
+  .toolbar a[aria-current="page"] {font-weight:700;text-decoration:none}
+  .topbar,.toolbar {flex-wrap:wrap}
+  @media(max-width:720px){.toolbar {gap:.65rem 1rem}}
 </style>

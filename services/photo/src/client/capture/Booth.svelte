@@ -245,7 +245,7 @@
   });
   $effect(() => {
     if (stage !== 'number' || !session?.finalized) return;
-    const timer = setTimeout(nextGuest, 5000);
+    const timer = setTimeout(nextGuest, session.captureSettings.receiptSeconds * 1000);
     return () => clearTimeout(timer);
   });
   function repeatStory() {

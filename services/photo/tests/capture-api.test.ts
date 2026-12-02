@@ -73,7 +73,7 @@ test('Photo booth fixes its event and snapshot, accepts retakes until finalize a
     const first = started.json();
     const session = base+'/'+first.sessionId;
     assert.equal(first.number,2);
-    assert.deepEqual(first.captureSettings,config.captureSettings);
+    assert.deepEqual(first.captureSettings,{...config.captureSettings,receiptSeconds:5});
     assert.deepEqual(db.prepare('SELECT name,location,participant_range,setup_complete FROM events').all(),[
       { name:'Выставка',location:'Томск',participant_range:'50–100',setup_complete:1 }
     ]);
@@ -140,6 +140,20 @@ test('Photo booth fixes its event and snapshot, accepts retakes until finalize a
     assert.equal(second.statusCode,201,second.body);
     assert.equal(second.json().number,first.number+1);
     assert.equal(second.json().captureSettings.photoMaxEdge,0);
+    const updatedSettings = {photoMaxEdge:2048,rotateWebUsb180:true,startMode:'automatic',countdownSeconds:12,receiptSeconds:19};
+    const updated = await app.inject({method:'PUT',url:'/photo/api/admin/capture-settings',headers:admin,payload:updatedSettings});
+    assert.equal(updated.statusCode,200,updated.body);
+    const third = await post(base,{...start,startRequestId:randomUUID()});
+    assert.equal(third.statusCode,201,third.body);
+    assert.deepEqual(third.json().captureSettings,updatedSettings);
+    assert.deepEqual((await get(base+'/'+second.json().sessionId)).json().captureSettings,second.json().captureSettings);
+    assert.deepEqual((await post(base,start)).json().captureSettings,first.captureSettings);
+    // Historical snapshots may contain only the first two settings. Recovery must never adopt today's timers.
+    db.prepare(`UPDATE sessions SET snapshot=json_remove(snapshot,'$.captureSettings.countdownSeconds',
+      '$.captureSettings.startMode','$.captureSettings.receiptSeconds') WHERE id=?`).run(first.sessionId);
+    assert.deepEqual((await get(session)).json().captureSettings,{
+      photoMaxEdge:1024,rotateWebUsb180:true,startMode:'manual',countdownSeconds:5,receiptSeconds:5,
+    });
     const cancelled = base+'/'+second.json().sessionId;
     await putJpeg(cancelled+'/photos/0',chosen);
     assert.equal((await post(cancelled+'/cancel')).statusCode,204);

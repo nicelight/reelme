@@ -2,7 +2,7 @@
 import { z } from 'zod';
 import { resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-export const defaultCaptureSettings = { photoMaxEdge: 0 as 0 | 1024 | 2048, rotateWebUsb180: false, countdownSeconds: 5, startMode: 'manual' as 'manual' | 'automatic' };
+import { defaultCaptureSettings, type PhotoCaptureSettings } from '../shared/capture-settings.js';
 export interface PhotoSmtpConfig {
   host: string;
   port: number;
@@ -32,7 +32,7 @@ export interface PhotoConfig {
   port: number;
   host: string;
   smtp?: PhotoSmtpConfig;
-  captureSettings?: typeof defaultCaptureSettings;
+  captureSettings?: Omit<PhotoCaptureSettings,'receiptSeconds'>;
 }
 export function readPhotoConfig(): PhotoConfig {
   const env = process.env;
