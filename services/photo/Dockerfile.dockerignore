@@ -1,0 +1,11 @@
+*
+!package.json
+!package-lock.json
+!tsconfig.json
+!services/
+!services/photo/
+!services/photo/tsconfig*.json
+!services/photo/vite.config.ts
+!services/photo/index.html
+!services/photo/src/
+!services/photo/src/**

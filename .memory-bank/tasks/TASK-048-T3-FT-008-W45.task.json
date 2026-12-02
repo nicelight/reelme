@@ -1,7 +1,7 @@
 {
   "id": "TASK-048-T3-FT-008-W45",
   "title": "Обработать тестовый JPEG через Muse и восстановить задание после сбоя",
-  "status": "planned",
+  "status": "done_for_prod",
   "tier": "T3",
   "wave": "W45",
   "feature": "FT-008",
@@ -60,5 +60,19 @@
     "FT-008-AC-004 — В зафиксированном запросе правильные endpoint, порядок URL и поля, в редакторе один декодируемый PNG."
   ],
   "gates": [],
-  "verify": []
+  "verify": [
+    {
+      "date": "2026-12-02",
+      "result": "PASS",
+      "summary": "Тест сохранённого Muse-слота даёт приватный локальный PNG через штатный редактор. Локально проверены HTTP-транспорт, очередь, snapshot, потеря подтверждения, восстановление по ID и сохранённому файлу. Для натурного прогона требуются PHOTO_FAL_KEY и публичный HTTPS origin.",
+      "checks": [
+        "npm run build:photo и check:photo прошли, 0 ошибок и предупреждений проверки типов. npm run test:photo 4/4, test:ui:photo 2/2 Chromium. При остановке отдельного Photo процесс Video завершил работу и выдал MP4 на управляемом транспорте. Оплаченных внешних вызовов не было."
+      ],
+      "evidence": [
+        "services/photo/tests/worker.test.ts",
+        "services/photo/tests/slot-test.spec.ts",
+        "services/photo/tests/service-isolation.test.ts"
+      ]
+    }
+  ]
 }

@@ -17,7 +17,13 @@
     "generate:slot-prompts": "node scripts/generate-slot-prompts.mjs",
     "check:slot-prompts": "node scripts/generate-slot-prompts.mjs --check",
     "test:ui": "playwright test",
-    "dev:design": "vite --host 0.0.0.0 --port 5173"
+    "dev:design": "vite --host 0.0.0.0 --port 5173",
+    "setup:photo": "node --env-file-if-exists=services/photo/.env --import tsx services/photo/src/server/setup-cli.ts",
+    "build:photo": "vite build --config services/photo/vite.config.ts && tsc -p services/photo/tsconfig.server.json",
+    "check:photo": "svelte-check --workspace services/photo --tsconfig ./tsconfig.json && tsc -p services/photo/tsconfig.server.json --noEmit",
+    "start:photo": "node --env-file-if-exists=services/photo/.env services/photo/dist/server/main.js",
+    "test:photo": "tsx --test services/photo/tests/*.test.ts",
+    "test:ui:photo": "playwright test --config services/photo/playwright.config.ts"
   },
   "dependencies": {
     "@fal-ai/client": "^1.10.1",

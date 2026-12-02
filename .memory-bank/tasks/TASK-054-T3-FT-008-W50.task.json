@@ -24,7 +24,8 @@
     ".memory-bank/testing/strategy.md"
   ],
   "constraints": [
-    "Источник матрицы — FAL_MODELS в рабочем PhotoChanger_25/src/app/providers/providers_fal.py. Использовать уже подключённый транспорт Muse и очередь Photo."
+    "Источник матрицы — FAL_MODELS в рабочем PhotoChanger_25/src/app/providers/providers_fal.py. Использовать уже подключённый транспорт Muse и очередь Photo.",
+    "По результатам TASK-048 использовать транспорт очереди Photo с одной HTTP-отправкой на сохранённую попытку. Установленный fal SDK включает собственные повторы submit."
   ],
   "invariants": [
     "Grok и FLUX передают auto явно. У FLUX каждая сторона каждого входа не меньше 256 px. Поведение num_images, quality и resolution задаёт конкретный драйвер.",
