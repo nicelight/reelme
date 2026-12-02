@@ -184,6 +184,62 @@
     {
       "id": "TASK-046-T2-FT-001-W43",
       "file": "TASK-046-T2-FT-001-W43.task.json"
+    },
+    {
+      "id": "TASK-047-T3-FT-008-W44",
+      "file": "TASK-047-T3-FT-008-W44.task.json"
+    },
+    {
+      "id": "TASK-048-T3-FT-008-W45",
+      "file": "TASK-048-T3-FT-008-W45.task.json"
+    },
+    {
+      "id": "TASK-049-T2-FT-009-W46",
+      "file": "TASK-049-T2-FT-009-W46.task.json"
+    },
+    {
+      "id": "TASK-050-T3-FT-009-W47",
+      "file": "TASK-050-T3-FT-009-W47.task.json"
+    },
+    {
+      "id": "TASK-051-T2-FT-009-W48",
+      "file": "TASK-051-T2-FT-009-W48.task.json"
+    },
+    {
+      "id": "TASK-052-T3-FT-010-W48",
+      "file": "TASK-052-T3-FT-010-W48.task.json"
+    },
+    {
+      "id": "TASK-053-T3-FT-010-W49",
+      "file": "TASK-053-T3-FT-010-W49.task.json"
+    },
+    {
+      "id": "TASK-054-T3-FT-008-W50",
+      "file": "TASK-054-T3-FT-008-W50.task.json"
+    },
+    {
+      "id": "TASK-055-T3-FT-008-W50",
+      "file": "TASK-055-T3-FT-008-W50.task.json"
+    },
+    {
+      "id": "TASK-056-T3-FT-008-W50",
+      "file": "TASK-056-T3-FT-008-W50.task.json"
+    },
+    {
+      "id": "TASK-057-T2-FT-008-W50",
+      "file": "TASK-057-T2-FT-008-W50.task.json"
+    },
+    {
+      "id": "TASK-058-T2-FT-011-W51",
+      "file": "TASK-058-T2-FT-011-W51.task.json"
+    },
+    {
+      "id": "TASK-059-T3-FT-009-W50",
+      "file": "TASK-059-T3-FT-009-W50.task.json"
+    },
+    {
+      "id": "TASK-060-T3-FT-008-W51",
+      "file": "TASK-060-T3-FT-008-W51.task.json"
     }
   ]
 }

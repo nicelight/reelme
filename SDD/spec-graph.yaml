@@ -1,11 +1,17 @@
-# Зависимости контрактов; пути относительно SDD.
+# Узлы и зависимости целевого сервиса. Пути относительно SDD.
 nodes:
+  - {type: architecture, path: repository-layout.md}
+  - {type: data, path: photo-video-storage.md}
   - {type: schema, path: photo-slot.md}
-  - {type: schema, path: photo-processing.md}
-  - {type: api, path: ../V2/http-api_upd.md}
+  - {type: integration, path: photo-processing.md}
+  - {type: api, path: photo-http-api.md}
   - {type: policy, path: photo-delivery.md}
+  - {type: integration, path: photo-print.md}
 edges:
+  - {from: photo-video-storage.md, to: repository-layout.md, type: uses}
+  - {from: photo-slot.md, to: photo-video-storage.md, type: uses}
   - {from: photo-processing.md, to: photo-slot.md, type: uses}
-  - {from: ../V2/http-api_upd.md, to: photo-slot.md, type: uses}
-  - {from: ../V2/http-api_upd.md, to: photo-processing.md, type: uses}
-  - {from: photo-delivery.md, to: ../V2/http-api_upd.md, type: uses}
+  - {from: photo-delivery.md, to: photo-processing.md, type: uses}
+  - {from: photo-http-api.md, to: photo-slot.md, type: uses}
+  - {from: photo-http-api.md, to: photo-delivery.md, type: uses}
+  - {from: photo-print.md, to: photo-delivery.md, type: uses}

@@ -1,0 +1,50 @@
+{
+  "id": "TASK-054-T3-FT-008-W50",
+  "title": "Добавить Grok Imagine и FLUX 3 в фоторедактор и очередь fal",
+  "status": "planned",
+  "wave": "W50",
+  "feature": "FT-008",
+  "tier": "T3",
+  "purpose": "Дать администратору выбор ещё двух моделей в проверенном пути фотослота.",
+  "success_outcome": "Редактор сохраняет допустимые настройки обеих моделей. Тест слота через существующий worker получает по одному декодируемому PNG.",
+  "reqs": [
+    "REQ-027"
+  ],
+  "depends_on": [
+    "TASK-048-T3-FT-008-W45"
+  ],
+  "source_artifacts": [
+    ".memory-bank/features/FT-008-photo-slot-test.md#FT-008-AC-004"
+  ],
+  "normative_inputs": [
+    "SDD/photo-processing.md",
+    "SDD/photo-slot.md",
+    "SDD/photo-http-api.md",
+    "SDD/photo-video-storage.md",
+    ".memory-bank/testing/strategy.md"
+  ],
+  "constraints": [
+    "Источник матрицы — FAL_MODELS в рабочем PhotoChanger_25/src/app/providers/providers_fal.py. Использовать уже подключённый транспорт Muse и очередь Photo."
+  ],
+  "invariants": [
+    "Grok и FLUX передают auto явно. У FLUX каждая сторона каждого входа не меньше 256 px. Поведение num_images, quality и resolution задаёт конкретный драйвер.",
+    "Порядок файлов из snapshot — снимок и необязательный референс. Ключ fal остаётся на сервере Photo."
+  ],
+  "touched_files": [
+    "services/photo/src/server/",
+    "services/photo/src/client/cloud/",
+    "services/photo/src/shared/",
+    "services/photo/tests/"
+  ],
+  "verification_targets": [
+    "FT-008-AC-004 — В редакторе переключить модели, сохранить и запустить каждую на управляемом транспорте. Сверить endpoint, набор полей, auto, URL файлов и разбор images. Проверить FLUX на стороне 255 и 256 px."
+  ],
+  "evidence_required": [
+    "FT-008-AC-004 — Для обеих моделей зафиксированы запросы с корректными полями и локальные PNG. Неподходящий вход FLUX отклонён до submit. Пустой или повреждённый результат даёт ошибку."
+  ],
+  "docs": [
+    ".memory-bank/features/FT-008-photo-slot-test.md"
+  ],
+  "gates": [],
+  "verify": []
+}

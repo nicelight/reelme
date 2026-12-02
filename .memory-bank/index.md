@@ -20,6 +20,7 @@ status: active
 - [.memory-bank/analysis/index.md](analysis/index.md): Замысел продукта и результаты его уточнения.
 - [.memory-bank/requirements.md](requirements.md): Требования + RTM.
 - [.memory-bank/epics/](epics/): Эпики (C4 L2).
+- [photoPrint](../V2/README.md): требования, функции и контракты новой фотоплощадки.
 - [.memory-bank/features/](features/): Фичи (C4 L3).
 - [.memory-bank/behavior-specs/](behavior-specs/): Optional JSON behavior examples linked from feature docs and task `source_artifacts`.
 - [.memory-bank/tasks/index.json](tasks/index.json): Authoritative JSON task record index.

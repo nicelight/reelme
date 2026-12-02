@@ -4,7 +4,9 @@ status: active
 ---
 # SDD Spec Backbone
 
-Новое согласованное направление — [настройки людей/кадров и пересъёмка](../docs/slot-setup/matrix.md).
+photoPrint проектируется как отдельный сервис. Вход для постановки первой задачи — [эпик Photo](epics/EP-002-photo-event.md), [HTTP-контракт](../SDD/photo-http-api.md) и [границы хранения](../SDD/photo-video-storage.md). Отдельная Foundation-очередь для Photo не нужна. Независимый запуск, пустая SQLite и перезапуск с сохранённым слотом проверяются вместе с первым административным тестом. Оборудование для печати потребуется в последующей функции. [Карта исходников](../SDD/repository-layout.md)
+
+Для Video ранее принятое направление — [настройки людей/кадров и пересъёмка](../docs/slot-setup/matrix.md).
 [План внедрения](analysis/slot-setup-plan.md) подготовлен; прежние результаты реализации
 не подтверждают этот новый объём. Не пересчитывать его как уже завершённую очередь.
 
@@ -47,6 +49,7 @@ status: active
 | module_and_api_contracts | authoritative | [Boundary Map](contracts/boundary-map.md), [HTTP](contracts/http-api.md) | HTTP и [внешние интеграции](contracts/integrations.md) достаточны для задач |
 | runtime_and_operations | authoritative | [Архитектура](architecture/system-architecture.md) | Один процесс/systemd, Caddy, SQLite/файлы, SMTP, роли и установка определены |
 | verification | authoritative | [Функции](epics/EP-001-reelme-event.md) | Критерии функций; фактические доказательства в карточках задач |
+| photo_service | authoritative | [Реестр Photo](spec-index.md#photoprint) | Самостоятельный запуск, SQLite, интеграции и гостевая выдача |
 
 ## Handoff To /prd-to-features
 - Ready: yes
@@ -65,7 +68,9 @@ status: active
 
 ## Global Backbone Status
 - Status: minimal
-- Planning Revision: 2
+- Planning Revision: 3
 - Mode: local_simple_backbone
 - Architecture artifact strategy: split-by-boundary-topic
 - Основание: минимальная архитектура, данные, состояния, доступ и внешние интеграции определены.
+- Not applicable areas:
+  - cross_service_runtime — not_applicable: Photo и Video независимо обслуживают свои площадки, межсервисных запросов нет.

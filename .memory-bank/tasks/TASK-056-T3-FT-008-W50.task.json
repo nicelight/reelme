@@ -1,0 +1,54 @@
+{
+  "id": "TASK-056-T3-FT-008-W50",
+  "title": "Добавить TurboText Image2Image с восстановлением по queueid",
+  "status": "planned",
+  "wave": "W50",
+  "feature": "FT-008",
+  "tier": "T3",
+  "purpose": "Сделать TurboText доступным для фотослота с длительной фоновой обработкой.",
+  "success_outcome": "Photo отправляет входы задания Image2Image, сохраняет queueid, получает uploaded_image и показывает проверенный результат теста.",
+  "reqs": [
+    "REQ-026",
+    "REQ-027"
+  ],
+  "depends_on": [
+    "TASK-048-T3-FT-008-W45"
+  ],
+  "source_artifacts": [
+    ".memory-bank/features/FT-008-photo-slot-test.md#FT-008-AC-003",
+    ".memory-bank/features/FT-008-photo-slot-test.md#FT-008-AC-004"
+  ],
+  "normative_inputs": [
+    "SDD/photo-processing.md",
+    "SDD/photo-slot.md",
+    "SDD/photo-http-api.md",
+    "SDD/photo-video-storage.md",
+    ".memory-bank/testing/strategy.md"
+  ],
+  "constraints": [
+    "Форму создания и get_result сверить с рабочим PhotoChanger_25/src/app/providers/providers_turbotext.py. Выставить настройки Image2Image в фоторедакторе по контракту драйвера.",
+    "В AC-003 задача отвечает за повтор и восстановление TurboText. Используется один существующий фотообработчик."
+  ],
+  "invariants": [
+    "Подтверждённый queueid записывается до опроса. reconnect продолжает наблюдение за той же работой. Неизвестный исход отправки без ID допускает автоматический повтор.",
+    "Ссылка референса попадает в явно заданный form_field. При получении data.uploaded_image проверяются URL и перенаправления, заголовок с ключом допустим только на доверенном origin."
+  ],
+  "touched_files": [
+    "services/photo/src/server/",
+    "services/photo/src/client/cloud/",
+    "services/photo/src/shared/",
+    "services/photo/tests/"
+  ],
+  "verification_targets": [
+    "FT-008-AC-003, FT-008-AC-004 — Сохранить слот и тестовым HTTP-транспортом проверить форму со снимком и референсом, сохранение queueid, reconnect и успешный файл. Перезапустить Photo после подтверждения ID. Отдельно потерять ответ до записи ID.",
+    "FT-008-AC-004 — Проверить окончательный отказ, ответ без uploaded_image и попытку скачать файл по неподходящему URL."
+  ],
+  "evidence_required": [
+    "FT-008-AC-003, FT-008-AC-004 — После рестарта с ID сделан один create, get_result использует прежний queueid. Неизвестный исход до записи ID даёт повтор в той же сессии. На успехе результат декодируется, при явном отказе ссылка не опубликована, ключ не ушёл постороннему хосту."
+  ],
+  "docs": [
+    ".memory-bank/features/FT-008-photo-slot-test.md"
+  ],
+  "gates": [],
+  "verify": []
+}

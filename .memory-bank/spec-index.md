@@ -35,6 +35,20 @@ source_of_truth:
 | foundation | [.memory-bank/foundation.md](foundation.md) | active | Принятое отсутствие отдельной Foundation-очереди. | /spec-design |
 | testing | [.memory-bank/testing/strategy.md](testing/strategy.md) | active | Framework baseline testing policy. | explicit project-level user decision |
 
+### photoPrint
+
+Целевые контракты сервиса в `services/photo/`. Статус относится к проектированию.
+
+| Type | Path | Status | Scope | Change route |
+|---|---|---|---|---|
+| architecture | [Карта репозитория](../SDD/repository-layout.md) | active | Владение кодом, сборка, независимый запуск | /spec-design |
+| data | [SQLite и файлы](../SDD/photo-video-storage.md) | active | Границы транзакций и восстановление | /spec-design |
+| behavior | [Фотослот](../SDD/photo-slot.md) | active | Снимок настроек, тест и съёмка | /spec-design |
+| integration | [Обработка](../SDD/photo-processing.md) | active | Входы, результаты, ошибки и повторы семи моделей | /spec-design |
+| contract | [HTTP API Photo](../SDD/photo-http-api.md) | active | Редактор, установка и выдача | /spec-design |
+| policy | [Доступ к результатам](../SDD/photo-delivery.md) | active | Гость, архив, общая галерея и срок | /spec-design |
+| integration | [Печать на Windows](../SDD/photo-print.md) | draft | Настройки, отпечаток и открытые решения по оборудованию | /spec-design |
+
 ## Planned Specs
 
 Обязательных новых спецификаций для текущей очереди нет. Ниже — возможные темы
