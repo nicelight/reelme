@@ -1,0 +1,11 @@
+# Зависимости контрактов; пути относительно SDD.
+nodes:
+  - {type: schema, path: photo-slot.md}
+  - {type: schema, path: photo-processing.md}
+  - {type: api, path: ../V2/http-api_upd.md}
+  - {type: policy, path: photo-delivery.md}
+edges:
+  - {from: photo-processing.md, to: photo-slot.md, type: uses}
+  - {from: ../V2/http-api_upd.md, to: photo-slot.md, type: uses}
+  - {from: ../V2/http-api_upd.md, to: photo-processing.md, type: uses}
+  - {from: photo-delivery.md, to: ../V2/http-api_upd.md, type: uses}
