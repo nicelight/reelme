@@ -10,6 +10,7 @@
  * Events retain a deletion marker until restartable local cleanup finishes.
  * Event names/metadata persist independently of browser state; a durable counter
  * never reuses an automatic Session_N number after an event is deleted.
+ * CDN URLs and pending transfers distinguish the original from each inference copy.
  * Capture positions follow docs/slot-setup/matrix.md; migrations retain provider capabilities. */
 import Database from 'better-sqlite3';
 import { mkdirSync } from 'node:fs';
@@ -33,13 +34,6 @@ export function openDatabase(dataDir: string) {
       id TEXT PRIMARY KEY, path TEXT UNIQUE NOT NULL, kind TEXT NOT NULL,
       mime TEXT NOT NULL, size INTEGER NOT NULL, duration REAL, width INTEGER NOT NULL,
       height INTEGER NOT NULL, owner TEXT NOT NULL DEFAULT 'scenarios'
-    );
-    CREATE TABLE IF NOT EXISTS fal_template_cache (
-      media_id TEXT PRIMARY KEY REFERENCES slot_media(id) ON DELETE CASCADE,
-      url TEXT NOT NULL, expires_at INTEGER NOT NULL
-    );
-    CREATE TABLE IF NOT EXISTS fal_template_pending (
-      media_id TEXT PRIMARY KEY REFERENCES slot_media(id) ON DELETE CASCADE
     );
     CREATE TABLE IF NOT EXISTS slots (
       id TEXT PRIMARY KEY, config TEXT NOT NULL, prompt_history TEXT NOT NULL DEFAULT '[]', prepared TEXT
@@ -90,6 +84,29 @@ export function openDatabase(dataDir: string) {
     db.exec('ALTER TABLE slots ADD COLUMN deleted INTEGER NOT NULL DEFAULT 0');
   }
   db.transaction(() => {
+    const legacy = db.prepare("SELECT 1 FROM pragma_table_info('fal_template_cache') WHERE name='media_id' AND pk=1").get()
+      && !db.prepare("SELECT 1 FROM pragma_table_info('fal_template_cache') WHERE name='variant'").get();
+    if (legacy) db.exec(`
+      ALTER TABLE fal_template_cache RENAME TO old_cache;
+      ALTER TABLE fal_template_pending RENAME TO old_pending;
+    `);
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS fal_template_cache (
+        media_id TEXT NOT NULL REFERENCES slot_media(id) ON DELETE CASCADE,
+        variant TEXT NOT NULL DEFAULT '', url TEXT NOT NULL, expires_at INTEGER NOT NULL,
+        PRIMARY KEY(media_id,variant)
+      );
+      CREATE TABLE IF NOT EXISTS fal_template_pending (
+        media_id TEXT NOT NULL REFERENCES slot_media(id) ON DELETE CASCADE,
+        variant TEXT NOT NULL DEFAULT '', PRIMARY KEY(media_id,variant)
+      );
+    `);
+    if (legacy) db.exec(`
+      INSERT INTO fal_template_cache(media_id,url,expires_at) SELECT media_id,url,expires_at FROM old_cache;
+      INSERT INTO fal_template_pending(media_id) SELECT media_id FROM old_pending;
+      DROP TABLE old_cache;
+      DROP TABLE old_pending;
+    `);
     if (!db.prepare("SELECT 1 FROM pragma_table_info('slots') WHERE name='prepared'").get()) {
       db.exec('ALTER TABLE slots ADD COLUMN prepared TEXT');
     }

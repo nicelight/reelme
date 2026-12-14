@@ -1,8 +1,11 @@
 /** One in-process upload queue for saved slots and immutable session snapshots.
- * SQLite retains pending IDs for restart and URLs for completed files. */
+ * Pending and cached entries identify the exact variant. One encoder feeds two
+ * transfer slots. Upload retries reuse the same file until success or exhaustion. */
 import { randomUUID } from 'node:crypto';
 import type { TemplateUploadStatus } from '../../shared/template-upload.js';
-import { openAsBlob } from 'node:fs';
+import { mkdirSync, openAsBlob, readdirSync, rmSync } from 'node:fs';
+import { rm } from 'node:fs/promises';
+import { resizeInferenceVideo, videoVariant } from './inference-video.js';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { createFalClient } from '@fal-ai/client';
@@ -12,10 +15,10 @@ import { GenerationFailure } from './generation-errors.js';
 
 const retentionSeconds = 365 * 86400;
 export type TemplateUpload = (file: Blob, signal: AbortSignal, progress?: (bytes: number) => void) => Promise<string>;
-type Inputs = { videoId?: string; referenceIds: string[] };
-function ids(input: Inputs) {
-  return [...new Set(input.videoId ? [input.videoId, ...input.referenceIds] : input.referenceIds)];
-}
+type Inputs = { videoId?: string; referenceIds: string[]; model?: string; resolution?: string };
+type Transfer = { id: string; variant: string };
+type Failure = 'INPUT_PREPARATION_FAILED' | 'TEMPLATE_UPLOAD_FAILED';
+const keyOf = ({ id, variant }: Transfer) => `${id}/${variant}`;
 
 export function falTemplateUpload(key: string, transport: typeof fetch = fetch): TemplateUpload {
   return (file, signal, progress) => {
@@ -51,27 +54,43 @@ export function falTemplateUpload(key: string, transport: typeof fetch = fetch):
 export function createTemplateCache(db: DB, dataDir: string, upload: TemplateUpload, options: {
   now?: () => number; timeoutMs?: number; backoffMs?: number; fetch?: typeof fetch;
   discard?: (url: string) => Promise<boolean>;
-  onFailure?: (mediaId: string) => void;
+  onFailure?: (mediaId: string, code: Failure) => void;
 } = {}) {
   const now = options.now ?? Date.now;
   const shutdown = new AbortController();
-  const queued = new Set<string>();
+  const temp = join(dataDir, 'media', 'fal-input');
+  mkdirSync(temp, { recursive: true, mode: 0o700 });
+  // The single server may have stopped mid-encode or mid-upload.
+  for (const name of readdirSync(temp)) {
+    if (/^[a-f0-9-]{36}\.mp4$/.test(name)) rmSync(join(temp, name), { force: true });
+  }
+  let resizing = false;
+  const queued = new Map<string, Transfer>();
   const active = new Map<string, Promise<void>>();
-  const failed = new Map<string, number>();
-  const cached = db.prepare<[string, number], { url: string }>('SELECT url FROM fal_template_cache WHERE media_id=? AND expires_at>?');
-  const save = db.prepare(`INSERT INTO fal_template_cache(media_id,url,expires_at)
-    SELECT id,?,? FROM slot_media WHERE id=?
-    ON CONFLICT(media_id) DO UPDATE SET url=excluded.url,expires_at=excluded.expires_at`);
+  const failed = new Map<string, { until: number; code: Failure }>();
+  const cached = db.prepare<[string, string, number], { url: string }>('SELECT url FROM fal_template_cache WHERE media_id=? AND variant=? AND expires_at>?');
+  const save = db.prepare(`INSERT INTO fal_template_cache(media_id,variant,url,expires_at)
+    SELECT id,?,?,? FROM slot_media WHERE id=?
+    ON CONFLICT(media_id,variant) DO UPDATE SET url=excluded.url,expires_at=excluded.expires_at`);
+  const finish = db.prepare('DELETE FROM fal_template_pending WHERE media_id=? AND variant=?');
+
+  function transfers(input: Inputs): Transfer[] {
+    const ids = new Set(input.videoId ? [input.videoId, ...input.referenceIds] : input.referenceIds);
+    return [...ids].map(id => ({ id, variant: id === input.videoId
+      ? videoVariant(readMedia(db, id), input.model, input.resolution) : '' }));
+  }
 
   let batch = randomUUID();
-  const files = new Map<string, { size: number; sent: number; ready: boolean; error: boolean }>();
-  function enqueue(id: string) {
-    if (queued.has(id) || active.has(id)) return;
+  const files = new Map<string, { size: number; sent: number; ready: boolean; error?: Failure }>();
+  function enqueue(task: Transfer) {
+    const { id, variant } = task;
+    const key = keyOf(task);
+    if (queued.has(key) || active.has(key)) return;
     if (!queued.size && !active.size) { batch = randomUUID(); files.clear(); }
     const size = db.prepare('SELECT size FROM slot_media WHERE id=?').pluck().get(id) as number | undefined;
-    if (size !== undefined) db.prepare('INSERT OR IGNORE INTO fal_template_pending(media_id) VALUES (?)').run(id);
-    files.set(id, { size: size ?? 0, sent: 0, ready: false, error: false });
-    queued.add(id);
+    if (size !== undefined) db.prepare('INSERT OR IGNORE INTO fal_template_pending(media_id,variant) VALUES (?,?)').run(id, variant);
+    files.set(key, { size: size ?? 0, sent: 0, ready: false });
+    queued.set(key, task);
   }
   function status(): TemplateUploadStatus | null {
     const pending = queued.size + active.size > 0;
@@ -81,82 +100,100 @@ export function createTemplateCache(db: DB, dataDir: string, upload: TemplateUpl
     return { batch, pending, totalFiles: files.size, readyFiles: entries.filter(file => file.ready).length,
       sentBytes: entries.reduce((sum, file) => sum + file.sent, 0),
       totalBytes: entries.reduce((sum, file) => sum + file.size, 0),
-      error: errors ? `Не удалось загрузить файлы (${errors}). Сохраните сюжет ещё раз, чтобы повторить загрузку.` : null };
+      error: entries.some(file => file.error === 'INPUT_PREPARATION_FAILED')
+        ? 'Не удалось подготовить видео для генерации. Проверьте исходный файл и сохраните сюжет ещё раз.'
+        : errors ? `Не удалось загрузить файлы (${errors}). Сохраните сюжет ещё раз, чтобы повторить загрузку.` : null };
   }
-  async function transfer(id: string) {
-    const item = files.get(id)!;
-    for (let attempt = 0; attempt < 3; attempt++) {
-      try {
-        const media = readMedia(db, id);
-        const file = await openAsBlob(join(dataDir, 'media', media.path), { type: media.mime });
-        const signal = AbortSignal.any([shutdown.signal, AbortSignal.timeout(options.timeoutMs ?? 15 * 60_000)]);
-        const expires = now() + retentionSeconds * 1000;
-        item.sent = 0;
-        const url = new URL(await upload(file, signal, bytes => { item.sent = Math.min(bytes, file.size); }));
-        signal.throwIfAborted();
-        if (url.protocol !== 'https:' || url.username || url.password) throw new Error('Invalid fal storage URL');
-        const saved = save.run(url.href, expires, id);
-        item.ready = true; item.sent = file.size;
-        if (!saved.changes) await options.discard?.(url.href);
-        return;
-      } catch {
-        if (shutdown.signal.aborted) return;
-        if (attempt === 2) {
-          item.error = true;
-          failed.set(id, now() + 60_000);
-          options.onFailure?.(id);
-          return;
-        }
-        try { await delay((options.backoffMs ?? 1000) * 2 ** attempt, undefined, { signal: shutdown.signal }); }
-        catch { return; }
+  async function transfer(task: Transfer) {
+    const { id, variant } = task;
+    const key = keyOf(task);
+    const item = files.get(key)!;
+    const copy = variant ? join(temp, randomUUID() + '.mp4') : undefined;
+    let code: Failure = 'INPUT_PREPARATION_FAILED';
+    try {
+      const media = readMedia(db, id);
+      const source = join(dataDir, 'media', media.path);
+      if (copy) {
+        resizing = true;
+        try { await resizeInferenceVideo(source, copy, variant, shutdown.signal); }
+        finally { resizing = false; pump(); }
       }
+      const file = await openAsBlob(copy ?? source, { type: copy ? 'video/mp4' : media.mime });
+      item.size = file.size;
+      code = 'TEMPLATE_UPLOAD_FAILED';
+      for (let attempt = 0; ; attempt++) {
+        shutdown.signal.throwIfAborted();
+        try {
+          const signal = AbortSignal.any([shutdown.signal, AbortSignal.timeout(options.timeoutMs ?? 15 * 60_000)]);
+          const expires = now() + retentionSeconds * 1000;
+          item.sent = 0;
+          const url = new URL(await upload(file, signal, bytes => { item.sent = Math.min(bytes, file.size); }));
+          signal.throwIfAborted();
+          if (url.protocol !== 'https:' || url.username || url.password) throw new Error('Invalid fal storage URL');
+          const saved = save.run(variant, url.href, expires, id);
+          item.ready = true; item.sent = file.size;
+          if (!saved.changes) await options.discard?.(url.href);
+          return;
+        } catch (error) {
+          if (attempt === 2 || shutdown.signal.aborted) throw error;
+          await delay((options.backoffMs ?? 1000) * 2 ** attempt, undefined, { signal: shutdown.signal });
+        }
+      }
+    } catch {
+      if (shutdown.signal.aborted) return;
+      item.error = code;
+      failed.set(key, { until: now() + 60_000, code });
+      options.onFailure?.(id, code);
+    } finally {
+      if (copy) await rm(copy, { force: true }).catch(() => options.onFailure?.(id, 'INPUT_PREPARATION_FAILED'));
     }
   }
   function pump() {
-    for (const id of queued) {
+    for (const [key, task] of queued) {
       if (shutdown.signal.aborted || active.size >= 2) break;
-      queued.delete(id);
-      active.set(id, transfer(id).finally(() => {
-        if (!shutdown.signal.aborted) db.prepare('DELETE FROM fal_template_pending WHERE media_id=?').run(id);
-        active.delete(id); pump();
+      if (resizing && task.variant) continue;
+      queued.delete(key);
+      active.set(key, transfer(task).finally(() => {
+        if (!shutdown.signal.aborted) finish.run(task.id, task.variant);
+        active.delete(key); pump();
       }));
     }
   }
-  function resolveInputs(input: Inputs) {
+  function resolveInputs(input: Inputs, retry = false) {
     const urls = new Map<string, string>();
-    const needed = ids(input);
-    let exhausted = false;
-    for (const id of needed) {
-      const row = cached.get(id, now() + 3600_000);
+    const needed = transfers(input);
+    let exhausted: Failure | undefined;
+    for (const task of needed) {
+      const { id, variant } = task;
+      const row = cached.get(id, variant, now() + 3600_000);
       if (row) { urls.set(id, row.url); continue; }
-      if ((failed.get(id) ?? 0) > now()) { exhausted = true; continue; }
-      failed.delete(id);
-      enqueue(id);
+      const key = keyOf(task);
+      const failure = failed.get(key);
+      if (!retry && failure && failure.until > now()) { exhausted = failure.code; continue; }
+      failed.delete(key);
+      enqueue(task);
     }
     pump();
-    if (exhausted) throw new GenerationFailure('TEMPLATE_UPLOAD_FAILED', 'Template upload attempts exhausted');
+    if (exhausted) throw new GenerationFailure(exhausted, 'Template preparation or upload failed');
     return urls.size === needed.length ? urls : undefined;
   }
-  for (const { media_id } of db.prepare('SELECT media_id FROM fal_template_pending').all() as { media_id: string }[]) {
-    if (cached.get(media_id, now() + 3600_000)) db.prepare('DELETE FROM fal_template_pending WHERE media_id=?').run(media_id);
-    else enqueue(media_id);
+  for (const task of db.prepare<[], Transfer>('SELECT media_id AS id, variant FROM fal_template_pending').all()) {
+    if (cached.get(task.id, task.variant, now() + 3600_000)) finish.run(task.id, task.variant);
+    else enqueue(task);
   }
   pump();
   return {
     status, resolveInputs,
-    warm(input: Inputs) {
-      for (const id of ids(input)) failed.delete(id);
-      resolveInputs(input);
-    },
+    warm(input: Inputs) { resolveInputs(input, true); },
     async invalidateMissing(input: Inputs) {
-      const results = await Promise.all(ids(input).map(async id => {
-        const row = cached.get(id, 0);
+      const results = await Promise.all(transfers(input).map(async ({ id, variant }) => {
+        const row = cached.get(id, variant, 0);
         if (!row) return false;
         try {
           const response = await (options.fetch ?? fetch)(row.url, { method: 'HEAD', redirect: 'error',
             signal: AbortSignal.any([shutdown.signal, AbortSignal.timeout(5000)]) });
           if (response.status !== 404 && response.status !== 410) return false;
-          db.prepare('DELETE FROM fal_template_cache WHERE media_id=? AND url=?').run(id, row.url);
+          db.prepare('DELETE FROM fal_template_cache WHERE media_id=? AND variant=? AND url=?').run(id, variant, row.url);
           return true;
         } catch { return false; }
       }));

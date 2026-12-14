@@ -3,11 +3,12 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 
 const run = promisify(execFile);
-const movieInput = ['-protocol_whitelist', 'file,pipe', '-format_whitelist', 'mov'];
+export const movieInput = ['-protocol_whitelist', 'file,pipe', '-format_whitelist', 'mov'];
 
 interface Stream {
   index: number;
   codec_type: string;
+  codec_name?: string;
   width?: number;
   height?: number;
   duration?: string;
@@ -17,9 +18,9 @@ interface Stream {
   tags?: { rotate?: string };
 }
 
-export async function inspectCompositionClip(path: string) {
+export async function inspectCompositionClip(path: string, signal?: AbortSignal) {
   const { stdout } = await run('ffprobe', ['-v', 'error', ...movieInput, '-show_streams', '-show_format', '-of', 'json', path],
-    { timeout: 30_000, maxBuffer: 2 * 1024 * 1024 });
+    { signal, timeout: 30_000, maxBuffer: 2 * 1024 * 1024 });
   const probe = JSON.parse(stdout) as { streams: Stream[]; format: { duration: string } };
   const video = probe.streams.find(s => s.codec_type === 'video' && !s.disposition?.attached_pic);
   const duration = Number(video?.duration) || Number(probe.format.duration);
@@ -29,6 +30,8 @@ export async function inspectCompositionClip(path: string) {
   const [sarNum, sarDen] = (video.sample_aspect_ratio ?? '').split(':').map(Number);
   const sar = sarNum > 0 && sarDen > 0 ? sarNum / sarDen : 1;
   const ratio = video.width * sar / video.height;
-  return { path, containerDuration: Number(probe.format.duration) || duration, ratio: swap ? 1 / ratio : ratio, video: video.index, audio: probe.streams.find(s => s.codec_type === 'audio')?.index, duration,
+  const audio = probe.streams.find(s => s.codec_type === 'audio');
+  return { path, containerDuration: Number(probe.format.duration) || duration, ratio: swap ? 1 / ratio : ratio,
+    video: video.index, audio: audio?.index, audioCodec: audio?.codec_name, duration,
     width: swap ? video.height : video.width, height: swap ? video.width : video.height };
 }

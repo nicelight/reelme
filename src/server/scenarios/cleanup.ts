@@ -29,11 +29,12 @@ export function removeUnusedMaterials(db: DB, dataDir: string, candidates: strin
   }
   for (const id of new Set(candidates)) {
     if (used.has(id)) continue;
-    const row = db.prepare('SELECT path,c.url FROM slot_media m LEFT JOIN fal_template_cache c ON c.media_id=m.id WHERE m.id=?').get(id) as { path: string; url: string | null } | undefined;
+    const row = db.prepare<[string], { path: string }>('SELECT path FROM slot_media WHERE id=?').get(id);
     if (!row) continue;
     rmSync(join(dataDir, 'media', row.path), { force: true });
+    const copies = db.prepare<[string], { url: string }>('SELECT url FROM fal_template_cache WHERE media_id=?').all(id);
     db.prepare('DELETE FROM slot_media WHERE id=?').run(id);
-    if (row.url) discardedUrls.push(row.url);
+    for (const copy of copies) discardedUrls.push(copy.url);
   }
   return discardedUrls;
 }

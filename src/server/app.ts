@@ -60,7 +60,7 @@ export async function createApp(config: Config, options: { now?: () => number; l
   const templates = upload && options.generation !== false
     ? createTemplateCache(db, config.dataDir, upload, {
         discard,
-        onFailure: mediaId => app.log.error({ mediaId }, 'Исчерпаны попытки загрузки материала в fal CDN'),
+        onFailure: (mediaId, code) => app.log.error({ mediaId, code }, 'Не удалось подготовить или загрузить материал в fal CDN'),
       }) : undefined;
   if (templates) app.addHook('onClose', () => templates.stop());
   let configurationError: TemplateUploadStatus | null = null;

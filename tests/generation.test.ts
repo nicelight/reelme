@@ -9,6 +9,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import sharp from 'sharp';
 import jsQR from 'jsqr';
 import { fixture, imageBytes, videoBytes, multipart } from './helpers.js';
+import { inspectMedia } from '../src/server/scenarios/media.js';
 import { openDatabase } from '../src/server/db.js';
 import { createTemplateCache, falTemplateUpload } from '../src/server/sessions/template-cache.js';
 import { publishReady } from '../src/server/sessions/receive.js';
@@ -414,12 +415,12 @@ test('staff history accepts bounded provider explanations and omits echoed input
   }
 });
 
-test('two visitors reuse the saved video and reference without further fal storage uploads', async t => {
+test('Kling Flash gets one resized CDN copy for two visitors and staff still see the 528px original', async t => {
   const f = await fixture();
   t.after(() => f.close());
   const cookie = await f.login();
   const model = 'kling/v4/flash/video-to-video';
-  const video = await videoBytes(f.root, 5);
+  const video = await videoBytes(f.root, 5, 'blue', 24, '960x528');
   const clip = await f.importTemplate(cookie, video, randomUUID(), model);
   const reference = await imageBytes();
   const image = await f.upload(cookie, reference);
@@ -427,7 +428,7 @@ test('two visitors reuse the saved video and reference without further fal stora
   // Count actual SDK storage requests and inspect their bytes at the HTTP boundary.
   let initiated = 0;
   const puts: { url: string; bytes: Buffer }[] = [];
-  const submissions: { video_url: string; image_urls: string[]; elements: { frontal_image_url: string; reference_image_urls: string[] }[] }[] = [];
+  const submissions: { video_url: string; resolution: string; image_urls: string[]; elements: { frontal_image_url: string; reference_image_urls: string[] }[] }[] = [];
   const transport: typeof fetch = async (url, init) => {
     const address = new URL(String(url));
     if (address.pathname.endsWith('/initiate')) {
@@ -459,7 +460,15 @@ test('two visitors reuse the saved video and reference without further fal stora
   const save = await app.inject({ method: 'POST', url: '/api/admin/slots', headers: { cookie, origin: f.config.origin }, payload: slot });
   assert.equal(save.statusCode, 201, save.body);
   await eventually(() => assert.equal(puts.length, 2));
-  const videoUrl = puts.find(put => put.bytes.equals(video))?.url;
+  const uploaded = puts.find(put => !put.bytes.equals(reference))!;
+  const copy = join(f.root, 'kling.mp4');
+  await writeFile(copy, uploaded.bytes);
+  const meta = await inspectMedia(copy, 'video/mp4');
+  assert.equal(meta.height, 700);
+  assert.equal(meta.width, 1272);
+  assert.equal(meta.fps, 24);
+  assert.equal(meta.duration, 5);
+  const videoUrl = uploaded.url;
   const referenceUrl = puts.find(put => put.bytes.equals(reference))?.url;
   assert.ok(videoUrl && referenceUrl && videoUrl !== referenceUrl);
 
@@ -473,6 +482,7 @@ test('two visitors reuse the saved video and reference without further fal stora
     assert.equal(puts.length, 2);
     const payload = submissions[index];
     assert.equal(payload.video_url, videoUrl);
+    assert.equal(payload.resolution, '720p');
     assert.deepEqual(payload.image_urls, [referenceUrl]);
     assert.equal(payload.elements.length, 1);
     const staffCookie = index === 0 ? cookie : await f.login('operator');

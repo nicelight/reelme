@@ -184,13 +184,18 @@ export function wanImageProblem(media: Pick<Media, 'size' | 'width' | 'height'>)
     return 'Фото для Wan 3.0 должно быть до 20 МБ, со сторонами 240–8000 px и пропорциями до 8:1';
   }
 }
+export function isKling4Edit(id: string) {
+  return id === 'kling/v4/video-to-video/edit' || id === 'kling/v4/flash/video-to-video';
+}
 export function videoProblem(model: Model, media: Media): string | undefined {
   if (media.kind !== 'video') return 'Нужен видеофайл';
   if (!media.duration || media.duration < model.minSeconds || media.duration > model.maxSeconds) return `Исходное видео: ${model.minSeconds}–${model.maxSeconds} с`;
+  // The CDN copy can change side lengths, but not the source proportions.
+  const short = Math.min(media.width, media.height);
+  const long = Math.max(media.width, media.height);
+  if (isKling4Edit(model.id) && long > short * 2.5) return 'Пропорции видео для Kling 4 должны быть от 1:2,5 до 2,5:1';
   if (model.id === wanEditId) {
-    const short = Math.min(media.width, media.height);
-    const long = Math.max(media.width, media.height);
-    if (short < 240 || long > 4096 || long > short * 8) return 'Видео для Wan 3.0 должно иметь стороны 240–4096 px и пропорции до 8:1';
+    if (long > short * 8) return 'Пропорции видео для Wan 3.0 должны быть до 8:1';
     if (media.fps !== undefined && media.fps < 16) return 'Видео для Wan 3.0 должно иметь частоту не менее 16 кадров/с';
   }
   if (model.maxVideoMB && media.size > model.maxVideoMB * 1_000_000) return `Исходное видео: не более ${model.maxVideoMB} MB`;
