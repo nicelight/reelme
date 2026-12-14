@@ -20,7 +20,7 @@ const test = base.extend<{ camera: {
         for (const response of this.photoWaiters) response.end(jpeg);
         this.photoWaiters.clear();
       } };
-    const server = await createServer({ server: { host: '127.0.0.1', port: 4213, strictPort: true }, plugins: [{
+    const server = await createServer({ server: { host: '127.0.0.1', port: 4213, strictPort: true, watch: null }, plugins: [{
       name: 'capture-preview-fixture', configureServer(vite) {
         vite.middlewares.use((request, response, next) => {
           const url = new URL(request.url!, 'http://fixture');
@@ -28,7 +28,17 @@ const test = base.extend<{ camera: {
           if (url.pathname === '/preview-fixture') {
             const receipt = { sessionId: 'preview-fixture', date: '2026-11-17', posePlan: (url.searchParams.has('fourPoses') ? [0, 1, 2, 3] : [0, 1, 2]).map(index => ({ index, participant: 1, key: 'front', instruction: 'Смотрите в объектив', ...(url.searchParams.has('guides') ? { guideNumber: index + 1, guideMediaId: `guide-${index + 1}` } : {}) })) };
             response.setHeader('Content-Type', 'text/html');
-            response.end(`<div id="app"></div><script type="module">import { mount, unmount } from '/node_modules/.vite/deps/svelte.js'; import Capture from '/src/client/capture/Capture.svelte'; const app = mount(Capture, { target: document.querySelector('#app'), props: { receipt: ${JSON.stringify(receipt)}, installationKey: 'fixture', oncomplete: () => unmount(app), onscenario: () => unmount(app) } });</script>`);
+            response.end(`<div id="app"></div><script type="module">
+              import { mount, unmount } from '/node_modules/.vite/deps/svelte.js';
+              import Capture from '/src/client/capture/Capture.svelte';
+              import { cameraContext } from '/src/client/capture/camera-context.ts';
+              import { DigiCamControl } from '/src/client/capture/camera.ts';
+              const app = mount(Capture, {
+                target: document.querySelector('#app'),
+                context: new Map([[cameraContext, { session: () => new DigiCamControl() }]]),
+                props: { receipt: ${JSON.stringify(receipt)}, installationKey: 'fixture', oncomplete: () => unmount(app), onscenario: () => unmount(app) }
+              });
+            </script>`);
           } else if (/\/guides\/guide-\d$/.test(url.pathname)) {
             response.setHeader('Content-Type', 'image/jpeg');
             response.setHeader('Cache-Control', 'private, no-cache');
