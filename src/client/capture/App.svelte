@@ -21,7 +21,8 @@
    * Last browsed/chosen story persists in localStorage for catalog return/reload.
    * Catalog refresh keeps the current cards mounted until a new list is ready.
    * Server photos are never erased here. */
-  const usb = boothCamera()?.usb;
+  const camera = boothCamera();
+  const usb = camera?.usb;
   type StartState = { startRequestId: string; slotId: string; receipt?: StartReceipt; eventSetupRequired?: boolean; eventSetup?: EventSetupAction };
   let key = $state('');
   let setup = $state(false);
@@ -97,6 +98,7 @@
   function back() { selected = undefined; history.replaceState(null, '', '#catalog'); void loadCatalog(); }
   function refresh() { if (storageReady && key && !setup && !start && !loading) void loadCatalog(); }
   onMount(() => {
+    if (camera?.browser && !isSecureContext) return;
     try {
       key = localStorage.getItem(installationKeyStorage) || '';
       const raw = sessionStorage.getItem(startStorage);
@@ -195,14 +197,16 @@
 <div class="installation-page">
 <main class="installation-content">
   <header class="installation-brand"><Wordmark /></header>
-  {#if setup}
+  {#if camera?.browser && !isSecureContext}
+    <section class="narrow"><h1>Нужно защищённое соединение</h1><p class="intro">Для доступа к камере откройте фотобудку по HTTPS в Chrome.</p></section>
+  {:else if setup}
     <section class="narrow"><h1>Подключение установки</h1><p class="intro">Ключ сохраняется в этом профиле браузера. Посетителям вводить его не нужно.</p>
       <form onsubmit={saveKey}><label for="installation-key">{key ? 'Новый ключ установки' : 'Ключ установки'}</label><input id="installation-key" type="password" bind:value={enteredKey} autocomplete="off" required disabled={busy} /><button class="primary" disabled={busy || !enteredKey.trim()}>{busy ? 'Проверяем…' : 'Проверить и сохранить'}</button></form>
       {#if setupMessage}<p role="status">{setupMessage}</p>{/if}
       {#if key}<p class="muted">Ключ установки сохранён.</p><a class="button" href="#catalog">Открыть каталог</a>{/if}
     </section>
   {:else if !storageReady || !key}
-    <section class="narrow"><h1>Нужна настройка установки</h1><p class="intro">Пожалуйста, позовите сотрудника — он подготовит всё для съёмки.</p>{#if usb && storageReady}<a class="button" href="#setup">Ввести ключ установки</a>{/if}</section>
+    <section class="narrow"><h1>Нужна настройка установки</h1><p class="intro">Пожалуйста, позовите сотрудника — он подготовит всё для съёмки.</p>{#if (usb || camera?.browser) && storageReady}<a class="button" href="#setup">Ввести ключ установки</a>{/if}</section>
   {:else if start}
     <section class="narrow handoff" aria-live="polite"><h1>Готовимся к съёмке</h1><p class="intro">{busy ? 'Создаём сессию…' : 'Нужно подтвердить начало вашей сессии.'}</p><button class="primary" onclick={() => begin()} disabled={busy}>{busy ? 'Подождите…' : 'Повторить старт'}</button></section>
   {/if}

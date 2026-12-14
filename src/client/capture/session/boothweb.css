@@ -1,0 +1,46 @@
+.photo-session-view.browser-camera {
+  video { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; }
+  video.mirrored { transform:scaleX(-1); }
+  video.covered { visibility:hidden; }
+  header { position:relative; }
+  header select { position:absolute; top:0; right:0; max-width:48%; height:44px; padding:0 12px; border:1px solid var(--line); border-radius:12px; font-size:15px; }
+  .notice h2 { font-size:clamp(20px,2cqw,36px); }
+  .notice p { font-size:clamp(14px,1.15cqw,22px); max-width:36ch; margin-top:10px; }
+  .notice button { margin-top:18px; min-height:48px; padding:12px 22px; font-size:clamp(16px,1.2cqw,24px); }
+  .live-note, .capture-status { font-size:clamp(13px,1cqw,20px); padding:8px 16px; }
+}
+
+@media (orientation:portrait), (max-width:700px) {
+  .photo-session-view.browser-camera {
+    .stage { aspect-ratio:auto; min-height:100dvh; display:grid; grid-template-rows:auto 1fr auto; gap:14px; padding:10px 14px 16px; }
+    header { height:44px; display:flex; align-items:center; }
+    .brand { font-size:19px; }
+    .event, .pose-shade, .pose .corners, .pose-copy > svg, .pose-copy p:not(.guide-caption) { display:none; }
+    .composition { height:auto; grid-template-columns:29% minmax(0,1fr); grid-template-rows:clamp(112px,17dvh,210px) minmax(270px,1fr); gap:14px; }
+    .framed { height:100%; transform:none; border-radius:16px; }
+    .story h1 { font-size:13px; inset:auto 6px 10px; overflow-wrap:anywhere; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; }
+    .pose.pose-panel { display:grid; grid-template:100% / 42% 58%; align-items:center; }
+    .pose .pose-picture { position:relative; inset:auto; height:100%; border-radius:16px 0 0 16px; }
+    .pose-picture .pose-guide .guide-placeholder { padding:4px; font-size:12px; min-height:0; overflow-wrap:anywhere; }
+    .guide-placeholder small { display:none; }
+    .pose .pose-copy { position:static; padding:8px; max-height:100%; overflow:auto; background:none; }
+    .pose-copy :is(.pose-instruction,.guide-caption,.participant-label) { max-width:none; font-size:clamp(13px,3cqw,20px); margin:4px 0; }
+    .pose .countdown { grid-area:auto; }
+    .live { grid-column:1 / -1; }
+    .live-note { bottom:12px; border-radius:16px; }
+    .countdown strong { font-size:24cqw; }
+    .pose .countdown strong { font-size:15cqw; }
+    footer { height:auto; grid-template-columns:100%; gap:12px; }
+    .thumbnails { display:flex; justify-content:center; gap:6px; }
+    .thumbnails .thumbnail { width:clamp(32px,12cqw,64px); height:auto; aspect-ratio:1; border-radius:9px; }
+    .thumbnail > svg { width:18px; height:18px; }
+    .thumbnail span { width:16px; height:16px; font-size:11px; }
+    .controls { padding:0; gap:2cqw; }
+    .round { width:46px; height:46px; padding:10px; }
+    .play { margin:0; width:64px; height:64px; padding:16px; }
+    .progress { margin:0; padding:6px 12px; justify-content:center; }
+    .progress > div:not(.dots) { font-size:14px; }
+    .progress > svg { width:22px; height:22px; }
+    .dots { display:none; }
+  }
+}

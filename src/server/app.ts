@@ -121,6 +121,8 @@ export async function createApp(config: Config, options: { now?: () => number; l
     app.log.info({ code: 'CAM_TEST_CONNECTION', ...event }, 'Диагностика USB-камеры');
     return reply.code(204).send();
   });
+  app.get('/boothweb', async (_request, reply) => reply.type('text/html')
+    .header('Cache-Control', 'no-cache').send(await readFile(join(config.clientDir, 'boothweb.html'), 'utf8')));
   for (const entry of ['cam-test-web', 'booth']) app.get('/' + entry, async (_request, reply) => reply.type('text/html')
     .header('Cache-Control', 'no-cache')
     .header('Cross-Origin-Opener-Policy', 'same-origin')

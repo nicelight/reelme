@@ -2,7 +2,7 @@
   /** Module contract: owns one local, ordered JPEG series until manual or timed Finish.
    * Pause/restart/retake cancel only local sequence waits, never an outstanding
    * shutter. Pending-camera retry gets the same JPEG. No upload before oncomplete;
-   * preview is aborted before shutter and stays stopped through photo confirmation.
+   * JPEG polling stops before shutter. Local video stays connected under confirmation.
    * The session snapshot sets initial mode and timers. A manual tap takes one
    * photo. Switching modes never issues a second shutter for a pending JPEG.
    * Pause/Play preserves the photo's original confirmation deadline.
@@ -46,7 +46,8 @@
     if (report.kind === 'attempt' && report.outcome === 'error') caseCode = report.caseId.slice(0,8);
     enqueueReport(receipt.sessionId, report);
   }) : undefined);
-  const camera = transport.session(diagnostics);
+  const camera = transport.session?.(diagnostics);
+  const browser = transport.browser?.();
   const lifecycle = new AbortController();
   let previewRun: AbortController | undefined;
   const pose = $derived(receipt.posePlan[position]);
@@ -79,7 +80,7 @@
   function cancelSequence() { sequence?.abort(); sequence = undefined; running = false; pauseAfterCapture = false; }
   function clearThumbnails() { thumbnails.forEach(photo => URL.revokeObjectURL(photo.url)); thumbnails = []; }
   $effect(() => {
-    if (!shouldPreview || (pendingCapture && needsLiveViewOpen)) return;
+    if (!camera || !shouldPreview || (pendingCapture && needsLiveViewOpen)) return;
     if (previewRetryAt) {
       const timer = setTimeout(() => { previewRetryAt = 0; }, Math.max(0, previewRetryAt - performance.now()));
       return () => clearTimeout(timer);
@@ -111,13 +112,29 @@
   onMount(() => {
     if (usb) usb.sendCaptureLogs = settings.sendCaptureLogs;
     diagnostics?.start();
-    if (automatic && !document.hidden) void run();
+    if (automatic && !browser && !document.hidden) void run();
     else if (document.hidden) automatic = false;
-    const visibility = () => { hidden = document.hidden; diagnostics?.visibilityChanged(); if (hidden) { diagnostics?.stopPreview('hidden'); automatic = false; pauseCapture(); pausePreview(); usb?.park(); } };
-    const pageHide = () => diagnostics?.pageHidden(camera.hasPendingCapture);
+    const visibility = () => {
+      hidden = document.hidden;
+      diagnostics?.visibilityChanged();
+      if (hidden) {
+        diagnostics?.stopPreview('hidden');
+        automatic = false; pauseCapture(); pausePreview();
+        usb?.park(); browser?.stop();
+      }
+    };
+    const pageHide = () => {
+      diagnostics?.pageHidden(!!camera?.hasPendingCapture);
+      if (browser) { automatic = false; pauseCapture(); browser.stop(); }
+    };
     window.addEventListener('pagehide', pageHide);
     document.addEventListener('visibilitychange', visibility);
-    return () => { window.removeEventListener('pagehide', pageHide); diagnostics?.stopProbe(); document.removeEventListener('visibilitychange', visibility); cancelSequence(); lifecycle.abort(); stopPreview(); clearConfirmed(); clearThumbnails(); usb?.park(); void audio?.close(); };
+    return () => {
+      window.removeEventListener('pagehide', pageHide);
+      document.removeEventListener('visibilitychange', visibility);
+      diagnostics?.stopProbe(); cancelSequence(); lifecycle.abort(); stopPreview();
+      clearConfirmed(); clearThumbnails(); usb?.park(); browser?.stop(); void audio?.close();
+    };
   });
   $effect(() => {
     if (!usb || usb.state === 'ready') return;
@@ -128,6 +145,15 @@
       } else if (phase === 'camera') pauseAfterCapture = true;
     });
   });
+  $effect(() => {
+    if (browser?.state === 'idle' && browser.error) {
+      untrack(() => { automatic = false; pauseCapture(); });
+    }
+  });
+  async function connectBrowser(deviceId?: string) {
+    if (!browser || cameraLocked || hidden) return;
+    if (await browser.connect(deviceId) && automatic) void run();
+  }
   function beep() {
     if (!audio || audio.state !== 'running') return;
     const oscillator = audio.createOscillator(); const gain = audio.createGain();
@@ -146,6 +172,7 @@
     return true;
   }
   function pauseCapture() {
+    if (browser && browser.state !== 'ready') automatic = false;
     // Pausing an exposure stops only the next step; the pending JPEG must survive.
     if (phase === 'camera') { pauseAfterCapture = true; return; }
     if (running && (phase === 'paused' || phase === 'ready')) { cancelSequence(); return; }
@@ -155,12 +182,12 @@
     if (completed) advance(true); else phase = 'paused';
   }
   function restart() {
-    if (cameraLocked || camera.hasPendingCapture || phase === 'complete') return;
+    if (cameraLocked || camera?.hasPendingCapture || phase === 'complete') return;
     cancelSequence(); clearConfirmed(); clearThumbnails(); photos = []; position = 0; error = ''; phase = 'ready';
     if (automatic) void run();
   }
   function retake() {
-    if (cameraLocked || camera.hasPendingCapture || !photos.length || phase === 'complete') return;
+    if (cameraLocked || camera?.hasPendingCapture || !photos.length || phase === 'complete') return;
     cancelSequence(); clearConfirmed(); position = photos.at(-1)!.poseIndex;
     photos = photos.filter(photo => photo.poseIndex !== position);
     thumbnails.filter(photo => photo.poseIndex === position).forEach(photo => URL.revokeObjectURL(photo.url));
@@ -175,6 +202,7 @@
   async function run() {
     if ((phase === 'camera' || phase === 'confirmation') && pauseAfterCapture) { pauseAfterCapture = false; return; }
     if (running || !['ready', 'paused', 'error'].includes(phase)) return;
+    if (browser && browser.state !== 'ready') return;
     if (usb && usb.state !== 'ready') {
       error = 'Проверьте камеру.'; phase = 'error'; automatic = false; return;
     }
@@ -195,7 +223,7 @@
           while (!preview && usb.state === 'ready') await pause(30, current.signal);
           if (usb.state !== 'ready') throw new Error('Проверьте камеру.');
         }
-        if (!camera.hasPendingCapture && (!usb || automatic)) {
+        if (!camera?.hasPendingCapture && (!usb || automatic)) {
           diagnostics?.countdown();
           phase = 'countdown';
           const seconds = settings.countdownSeconds;
@@ -207,7 +235,9 @@
         // Give digiCamControl time to finish serving Live View before reading the file list.
         if (!usb && wasPreviewing) await pause(200, current.signal);
         const target = pose.index;
-        const blob = await camera.capture(receipt.sessionId, target, liveView, lifecycle.signal, automatic, retry);
+        const blob = browser
+          ? await browser.capture(settings.photoMaxEdge, lifecycle.signal)
+          : await camera!.capture(receipt.sessionId, target, liveView, lifecycle.signal, automatic, retry);
         retry = false;
         lifecycle.signal.throwIfAborted(); current.signal.throwIfAborted(); pendingCapture = false;
         photos = [...photos.filter(photo => photo.poseIndex !== target), { sessionId: receipt.sessionId, poseIndex: target, blob }].sort((a, b) => a.poseIndex - b.poseIndex);
@@ -223,8 +253,8 @@
       }
     } catch (cause) {
       if (lifecycle.signal.aborted || current.signal.aborted) return;
-      if (usb) automatic = false;
-      pendingCapture = camera.hasPendingCapture;
+      if (usb || browser) automatic = false;
+      pendingCapture = !!camera?.hasPendingCapture;
       error = cause instanceof Error ? cause.message : 'Не удалось получить снимок. Нажмите «Повторить».';
       phase = 'error';
     } finally { if (sequence === current) running = false; }
@@ -235,5 +265,5 @@
   }
 </script>
 <PhotoSessionView {receipt} {installationKey} {position} {phase} {countdown} {preview} {previewEnabled} previewRetrying={!!previewRetryAt} {confirmed} {confirming} {thumbnails}
-  webUsb={!!usb} uncertain={usb?.uncertain ?? false} {error} {caseCode} {pendingCapture} {cameraLocked} {pauseAfterCapture} {automatic} {settings} ontoggle={toggleMode} onrun={() => void run()} onpause={pauseCapture}
+  {browser} onconnect={connectBrowser} webUsb={!!usb} uncertain={usb?.uncertain ?? false} {error} {caseCode} {pendingCapture} {cameraLocked} {pauseAfterCapture} {automatic} {settings} ontoggle={toggleMode} onrun={() => void run()} onpause={pauseCapture}
   onretake={retake} onrestart={restart} onfinish={finish} {onscenario} onstoppreview={stopPreview} onpreviewerror={previewImageFailed}/>
